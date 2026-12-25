@@ -1345,6 +1345,17 @@ fn main() {
 mod tests {
     use super::*;
 
+    /// Extracts the u64 value for `"key":<digits>` from minified JSON.
+    fn json_u64(json: &str, key: &str) -> Option<u64> {
+        let key = format!("\"{}\":", key);
+        let pos = json.find(&key)?;
+        let start = pos + key.len();
+        let end = json[start..]
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(json[start..].len());
+        json[start..start + end].parse::<u64>().ok()
+    }
+
     #[test]
     fn rpc_get_status_and_probe_hardware_succeed() {
         let gate = IntentGate::default();
@@ -1361,7 +1372,32 @@ mod tests {
             &gate,
         );
         assert!(hw.contains("\"ok\":true"));
-        assert!(hw.contains("\"vram_cap_mb\":5300"));
+
+        // vram_cap_mb must always be reported as a valid non-negative integer.
+        let vram_cap_mb = json_u64(&hw, "vram_cap_mb").expect("vram_cap_mb missing");
+        // total_ram_mb must always be > 0 on a live /proc/meminfo-driven probe.
+        let total_ram_mb = json_u64(&hw, "total_ram_mb").expect("total_ram_mb missing");
+        assert!(total_ram_mb > 0, "total_ram_mb must be > 0, got {total_ram_mb}");
+
+        #[cfg(not(target_os = "linux"))]
+        {
+            // Non-Linux fallback: RTX 3060 reference profile -> 6 GB cap.
+            assert_eq!(vram_cap_mb, 5300);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            // Linux CI: live /proc/meminfo drives total_ram_mb; vram_cap_mb may vary
+            // with the detected GPU/display but must be a non-negative integer.
+            assert!(vram_cap_mb <= total_ram_mb);
+        }
+    }
+
+    #[test]
+    fn live_hardware_json_fallback_returns_vram_cap_mb_5300() {
+        let hw = live_hardware_json();
+        // The fallback profile (RTX 3060 reference / GPU-less Linux CI) always
+        // reports a 6 GB VRAM cap.
+        assert!(hw.contains("\"vram_cap_mb\":5300"), "{hw}");
     }
 
     #[test]

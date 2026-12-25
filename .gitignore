@@ -33,3 +33,8 @@ build/
 /run/
 *.log
 test_*.txt
+
+# Review-sync auto-heal runtime state & temporary reports
+.opencode/review-state.json
+.opencode/autoheal.log
+REVIEW_FINDINGS.md

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Launch the zero-token AI-OS review watcher detached after every git push.
+set -u
+
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "$repo_root" || exit 0
+
+watcher="$repo_root/scripts/watch-reviews.ps1"
+[ -f "$watcher" ] || exit 0
+
+if command -v powershell.exe >/dev/null 2>&1; then
+  ps_exe="$(command -v powershell.exe)"
+elif [ -x "/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe" ]; then
+  ps_exe="/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+else
+  exit 0
+fi
+
+if command -v cygpath >/dev/null 2>&1; then
+  watcher_win="$(cygpath -w "$watcher")"
+else
+  watcher_win="$watcher"
+fi
+
+nohup "$ps_exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "$watcher_win" -SingleShot </dev/null >/dev/null 2>&1 &
+disown 2>/dev/null || true
+exit 0

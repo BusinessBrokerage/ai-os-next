@@ -84,8 +84,8 @@ mod tests {
 
         let decision = arbitrate_hud(&inputs);
         assert_eq!(decision.mode, HudMode::GamingYield);
-        assert_eq!(decision.gaming_yield_active, true);
-        assert_eq!(decision.animations_enabled, false);
+        assert!(decision.gaming_yield_active);
+        assert!(!decision.animations_enabled);
     }
 
     #[test]
@@ -216,8 +216,8 @@ mod tests {
 
         let decision = arbitrate_hud(&inputs);
         assert_eq!(decision.mode, HudMode::GamingYield);
-        assert_eq!(decision.gaming_yield_active, true);
-        assert_eq!(decision.animations_enabled, false);
+        assert!(decision.gaming_yield_active);
+        assert!(!decision.animations_enabled);
     }
 
     #[test]

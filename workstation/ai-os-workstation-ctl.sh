@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 # AI-OS workstation control script — strict Unix LF, --dry-run JSON output.
 # CPU-pinned aios-docling on :5001 + aios-reports Open WebUI on :3000 -> /var/lib/ai-os/reports.
 set -euo pipefail

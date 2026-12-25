@@ -1,1 +1,0 @@
-cleanup: remove temporary commit_msg.txt

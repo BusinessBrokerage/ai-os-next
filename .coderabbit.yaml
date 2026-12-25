@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://coderabbit.ai
+language: "en-US"
+early_access: false
+reviews:
+  profile: "assertive"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "main"
+  path_filters:
+    - "!target/**"
+    - "!output/**"
+    - "!iso-evidence/**"
+  path_instructions:
+    - path: "crates/ai-osd-core/**"
+      instructions: >
+        Enforce pure-std Rust only (ZERO external crates in default features),
+        no hardcoded CPU core strings (must accept probed &[u16] slices), and
+        strict inner //! module doc comments at top of files.
+    - path: "tools/ai_forge/*.py"
+      instructions: >
+        Enforce the frozen Python module list in tools/ai_forge/ (never add new
+        .py files; edit existing modules in-place) and preserve Python 3.12 stdlib compatibility.
+    - path: "tools/ai_forge/ui/**"
+      instructions: >
+        Enforce ZERO external http:// or https:// CDN/font URLs and keep GET /api/studio-id intact.
+    - path: "**/*.sh"
+      instructions: >
+        Enforce strict Unix LF line endings, set -euo pipefail, and CUDA_VISIBLE_DEVICES=""
+        on CPU-pinned Docling containers so 6 GB RTX 3060 VRAM is never stolen.
+chat:
+  auto_reply: true

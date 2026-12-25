@@ -104,12 +104,13 @@ class RouterExpert:
 
         self.engine.queue.update(ticket)
 
+        task_type = rec.get("task_type", "")
         result = {
             "ticket_id": ticket.id,
             "title": ticket.title,
             "tier": ticket.tier,
             "complexity": complexity,
-            "task_type": task_type := rec.get("task_type", ""), # Extracted from recommendation
+            "task_type": task_type,
             "route": rec["route"],
             "model_id": rec.get("model_id", self.RESIDENT_MODEL_ID),
             "endpoint": rec.get("endpoint", ""),

@@ -38,3 +38,8 @@ test_*.txt
 .opencode/review-state.json
 .opencode/autoheal.log
 REVIEW_FINDINGS.md
+
+# Studio (Node.js) runtime state
+studio/node_modules/
+studio/.data/
+studio/.env

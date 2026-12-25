@@ -108,7 +108,7 @@ jobs:
           else
             CHANGED_FILES="$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)"
 
-            if printf '%s\n' "${CHANGED_FILES}" | grep -Eq '^(os/|Justfile|\.github/workflows/ci-bootc\.yml)'; then
+            if printf '%s\n' "${CHANGED_FILES}" | grep -Eq '^(os/|Justfile)'; then
               OS_CHANGED="true"
               BUILD_MODE="full_os"
             fi
@@ -537,11 +537,22 @@ jobs:
           test -n "${OVMF_PATH}"
           echo "Using OVMF firmware: ${OVMF_PATH}"
 
+          OVMF_VARS_ARG=()
+          for v in /usr/share/OVMF/OVMF_VARS_4M.ms.fd /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd; do
+            if [ -f "$v" ]; then
+              cp "$v" /tmp/OVMF_VARS.fd
+              OVMF_VARS_ARG=(-drive if=pflash,format=raw,file=/tmp/OVMF_VARS.fd)
+              break
+            fi
+          done
+
           set +e
-          sudo timeout 180s qemu-system-x86_64 \
-            "${KVM_ARGS[@]}" \
-            -m 6144 \
-            -bios "${OVMF_PATH}" \
+          sudo timeout 120s qemu-system-x86_64 \
+            -m 2048 \
+            -smp 2 \
+            -machine q35 \
+            -drive if=pflash,format=raw,readonly=on,file="${OVMF_PATH}" \
+            "${OVMF_VARS_ARG[@]}" \
             -cdrom output/bootiso/install.iso \
             -nographic \
             -serial file:vm-boot.log

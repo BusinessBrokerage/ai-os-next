@@ -1,0 +1,21 @@
+{
+  "name": "ai-os-studio",
+  "version": "2.4.0",
+  "private": true,
+  "type": "module",
+  "description": "AI-OS Studio ΓÇö Mission Control web dashboard migrated to Node.js + Express",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node -c server.js && node -c os-readiness.js && node -c bridge-contract.js && node -c github-oauth.js && node -c github-control.js && node -c public/app.js && node -c public/github-panel.js",
+    "lint": "node -c server.js && node -c os-readiness.js && node -c bridge-contract.js && node -c github-oauth.js && node -c github-control.js && node -c public/app.js && node -c public/github-panel.js",
+    "test": "node --test tests/studio.test.mjs",
+    "check": "npm run lint && npm test"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}

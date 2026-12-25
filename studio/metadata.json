@@ -1,0 +1,6 @@
+{
+  "name": "AI-OS Studio",
+  "description": "Mission Control ΓÇö Offline AI-OS builder, model matrix, layer manager, task queue, and live neural telemetry dashboard.",
+  "requestFramePermissions": [],
+  "capabilities": []
+}

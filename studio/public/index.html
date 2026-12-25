@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI-OS Studio ΓÇö Before &amp; After Boot Control</title>
+  <meta name="description" content="Standalone AI-OS Studio control dashboard separated into Before Boot (automated ISO build, CI, PRs, tasks) and After Boot (running OS features, services, UI, and AI engine)." />
+  <meta property="og:title" content="AI-OS Studio" />
+  <meta property="og:description" content="Automation-first control panel clearly separated into Before Boot (build &amp; ISO) and After Boot (running OS)." />
+  <link rel="stylesheet" href="/styles.css?v=641" />
+</head>
+<body>
+  <!-- Single-Row 3-Zone Top Bar -->
+  <header class="topbar">
+    <a href="#overview" class="brand-wordmark" data-goto="1">AI-OS Studio</a>
+
+    <nav class="topnav" id="stepper" aria-label="Primary workspace views">
+      <button type="button" data-step="1" class="nav-tab active" aria-current="page">Overview</button>
+      <button type="button" data-step="2" class="nav-tab">Before Boot</button>
+      <button type="button" data-step="3" class="nav-tab">After Boot</button>
+      <button type="button" data-step="4" class="nav-tab">Models</button>
+    </nav>
+
+    <button type="button" id="btn-open-cmdk" class="btn-soft topbar-search" title="Open Command Palette (Ctrl+K)">
+      Search <span class="cmdk-kbd">Ctrl+K</span>
+    </button>
+  </header>
+
+  <div class="shell">
+    <!-- Live OS <-> AI Contract Strip (4 clickable bridge signals, zero pills) -->
+    <div class="bridge-strip" id="bridge-contract-strip" aria-label="OS to AI bridge contract status" aria-live="polite">
+      <button type="button" class="bridge-sig" id="bridge-sig-contract" title="Inspect RPC and event contract parity">Contract: CheckingΓÇª</button>
+      <span class="meta-sep" aria-hidden="true">┬╖</span>
+      <button type="button" class="bridge-sig" id="bridge-sig-mode" title="OS-affecting actions simulate safely by default">Mode: Dry-Run Default</button>
+      <span class="meta-sep" aria-hidden="true">┬╖</span>
+      <button type="button" class="bridge-sig tnum" id="bridge-sig-vram" title="Open Models & VRAM Guardrail">VRAM Guard: 0/1 ┬╖ 5,300 MB cap</button>
+      <span class="meta-sep" aria-hidden="true">┬╖</span>
+      <button type="button" class="bridge-sig tnum" id="bridge-sig-gate" title="Open Promotion Gate queue">Gate: 0 Pending</button>
+      <span class="bridge-strip-right">
+        <span id="project-pill" class="meta-item">Project: ai-os</span>
+        <span class="meta-sep" aria-hidden="true">┬╖</span>
+        <span id="boundary-pill" class="meta-item ok">Studio Separate</span>
+        <span class="meta-sep" aria-hidden="true">┬╖</span>
+        <span id="health-pill" class="meta-item ok">Health: CheckingΓÇª</span>
+        <span class="meta-sep" aria-hidden="true">┬╖</span>
+        <span id="ai-pill" class="meta-item">AI: Standby</span>
+        <span class="meta-sep" aria-hidden="true">┬╖</span>
+        <span id="top-hw-pill" class="meta-item tnum">PC: DetectingΓÇª</span>
+        <span class="meta-sep" aria-hidden="true">┬╖</span>
+        <button type="button" id="top-ci-pill" class="meta-link" data-goto="2">CI: CheckingΓÇª</button>
+      </span>
+    </div>
+
+    <main>
+      <!-- VIEW 1: OVERVIEW ΓÇö GLOBAL BRIDGE -->
+      <section id="step-1" class="wizard-step active" aria-label="Overview: Before and After Boot">
+        <div class="view-head">
+          <div>
+            <h1>Before &amp; After Boot</h1>
+            <p class="lead" id="readiness-live-sentence">Scanning build pipeline, ISO, services, UI, and repo boundaryΓÇª</p>
+          </div>
+          <div class="inline-group">
+            <div class="segmented" id="neural-filter-pills" role="group" aria-label="Map focus">
+              <button type="button" class="seg-btn active" data-neural-filter="all">All</button>
+              <button type="button" class="seg-btn" data-neural-filter="before">Before</button>
+              <button type="button" class="seg-btn" data-neural-filter="after">After</button>
+              <button type="button" class="seg-btn" data-neural-filter="safety">Safety</button>
+            </div>
+            <button type="button" id="btn-self-check" class="btn-soft">Self-Check</button>
+            <button type="button" id="btn-neural-pause" class="btn-soft" aria-pressed="false">Pause</button>
+            <button type="button" id="btn-export-readiness" class="btn-soft" title="Download Markdown readiness snapshot">Export</button>
+            <button type="button" id="btn-refresh-readiness" class="btn-soft">Refresh</button>
+          </div>
+        </div>
+
+        <!-- Studio Self-Check Results Panel (hidden until triggered) -->
+        <section class="surface hidden mb-sm" id="self-check-panel" aria-label="Studio Self-Check Results" aria-live="polite">
+          <div class="row-between">
+            <div class="bridge-sec-head">
+              <h3>Studio Self-Check</h3>
+              <span class="hint tnum" id="self-check-summary">Ready.</span>
+            </div>
+            <div class="inline-group">
+              <button type="button" id="btn-self-check-rerun" class="btn-soft">Run Again</button>
+              <button type="button" id="btn-self-check-close" class="btn-soft">Close</button>
+            </div>
+          </div>
+          <div class="table-wrap mt-xs">
+            <table class="bb-table bb-table-receipts">
+              <thead>
+                <tr><th>Check</th><th>Status</th><th>Detail</th></tr>
+              </thead>
+              <tbody id="self-check-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Live Lifecycle Map -->
+        <section class="surface neural-surface" id="neural-dashboard-card" aria-label="OS Lifecycle Architecture Map">
+          <div class="neural-meta-row">
+            <div class="meta-line">
+              <span id="neural-mode-pill" class="meta-item ok">Map: Live</span>
+              <span class="meta-sep" aria-hidden="true">┬╖</span>
+              <span id="neural-overall-pill" class="meta-item tnum">Overall: ΓÇö</span>
+              <span class="meta-sep" aria-hidden="true">┬╖</span>
+              <span id="neural-activity-pill" class="meta-item tnum">Activity: 15%</span>
+              <span class="meta-sep" aria-hidden="true">┬╖</span>
+              <span id="rt-gpu-pill" class="meta-item">GPU: Standby</span>
+              <span class="meta-sep" aria-hidden="true">┬╖</span>
+              <span id="rt-cpu-pill" class="meta-item">CPU: Standby</span>
+              <span class="meta-sep" aria-hidden="true">┬╖</span>
+              <span id="rt-learn-pill" class="meta-item tnum">Success: 0%</span>
+              <span class="meta-sep" aria-hidden="true">┬╖</span>
+              <span id="rt-jobs-pill" class="meta-item tnum">Tasks: 0 waiting</span>
+            </div>
+            <span class="hint">Click a node to inspect sorted vs. open</span>
+          </div>
+
+          <div class="neural-grid mt-sm">
+            <div class="neural-stage">
+              <div class="neural-canvas-wrap" id="neural-canvas-wrap">
+                <canvas id="neural-canvas" aria-label="Before Boot to After Boot architecture map"></canvas>
+              </div>
+              <div id="neural-node-pills" class="node-selector" aria-label="Node selector"></div>
+            </div>
+
+            <aside id="neural-inspector" class="inspector-pane" aria-live="polite">
+              <div class="section-label">Selected Area</div>
+              <div class="hint">Loading live readinessΓÇª</div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- Phase 1 vs Phase 2 Bridge Cards -->
+        <div class="phase-bridge-grid mt" id="phase-bridge-grid">
+          <div class="surface phase-card">
+            <div class="row-between">
+              <span class="phase-kicker before">Before Boot</span>
+              <span class="hint">LoadingΓÇª</span>
+            </div>
+            <h2>Build &amp; Ship ISO</h2>
+            <p class="hint">CI pipelines, tests, PRs, Containerfile, and USB flash.</p>
+          </div>
+          <div class="surface phase-card">
+            <div class="row-between">
+              <span class="phase-kicker after">After Boot</span>
+              <span class="hint">LoadingΓÇª</span>
+            </div>
+            <h2>Running OS</h2>
+            <p class="hint">HUD, systemd services, AI engine, safety, and SDKs.</p>
+          </div>
+        </div>
+
+        <!-- Compact Live Signals & Repo Boundary -->
+        <div class="split-row mt">
+          <div class="surface live-stack">
+            <div class="row-between">
+              <h2>Live Signals</h2>
+              <span class="hint">Before &amp; After</span>
+            </div>
+
+            <div class="mini-graph-block">
+              <div class="row-between">
+                <span class="section-label">Activity <span class="phase-tag">┬╖ Live</span></span>
+                <span class="metric-inline tnum" id="pulse-spark-val">15%</span>
+              </div>
+              <div class="spark-wrap mt-xs" id="pulse-activity-spark" aria-label="Live signal activity trend"></div>
+            </div>
+
+            <div class="divider"></div>
+
+            <button type="button" class="mini-graph-block graph-btn" id="gpu-banner" title="Click to refresh">
+              <div class="row-between">
+                <span class="section-label"><span id="gpu-title">GPU Memory Ceiling</span> <span class="phase-tag after">┬╖ After Boot</span></span>
+                <span class="metric-inline tnum" id="gpu-pct-val">ΓÇö</span>
+              </div>
+              <div class="meter-track mt-xs">
+                <div class="meter-fill" id="gpu-meter-fill" style="width:0%"></div>
+                <div class="meter-cap-line" style="left:86%" title="Internal cap: 5,300 MB"></div>
+              </div>
+              <div class="meta-line mt-xs" id="gpu-sub">Checking GPU headroomΓÇª</div>
+              <div class="meta-line mt-xs dim" id="gpu-chips"></div>
+            </button>
+
+            <div class="divider"></div>
+
+            <div class="mini-graph-block">
+              <div class="row-between">
+                <span class="section-label">Ticket Queue <span class="phase-tag before">┬╖ Before Boot</span></span>
+                <span class="metric-inline tnum" id="ticket-total-val">0</span>
+              </div>
+              <div class="stacked-bar mt-xs" id="ticket-stacked-bar" aria-label="Ticket status breakdown"></div>
+              <div class="ticket-legend mt-xs" id="ticket-kpis"></div>
+            </div>
+          </div>
+
+          <div class="surface" id="separation-panel">
+            <div class="row-between">
+              <div>
+                <h2>Repo Boundary</h2>
+                <p class="hint">Studio never ships inside the bootable ISO.</p>
+              </div>
+              <span class="meta-item ok" id="sep-status-label">CheckingΓÇª</span>
+            </div>
+
+            <div class="sep-columns mt-sm">
+              <div class="sep-col">
+                <div class="row-between">
+                  <span class="section-label">Bootable OS</span>
+                  <span class="hint tnum" id="sep-os-count">ΓÇö</span>
+                </div>
+                <div id="sep-os-list" class="sep-list mt-xs"></div>
+              </div>
+
+              <div class="sep-col">
+                <div class="row-between">
+                  <span class="section-label">Studio (Separate)</span>
+                  <span class="hint tnum" id="sep-studio-count">ΓÇö</span>
+                </div>
+                <div id="sep-studio-list" class="sep-list mt-xs"></div>
+              </div>
+            </div>
+
+            <div class="divider mt-sm mb-xs"></div>
+            <div class="row-between">
+              <span class="hint" id="sep-proof-line">Checking os/ContainerfileΓÇª</span>
+              <span class="hint tnum" id="readiness-updated-at">Live</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: BEFORE BOOT ΓÇö CALM, SINGLE-SCREEN AUTOMATION (v6.0) -->
+      <section id="step-2" class="wizard-step" aria-label="Before Boot: Build and Ship ISO">
+        <!-- Single Compact Header + One Primary CTA -->
+        <div class="bb-head">
+          <div class="bb-head-left">
+            <h1 class="bb-title">Before Boot</h1>
+            <span id="job-pill" class="meta-item">Idle</span>
+            <span class="meta-sep" aria-hidden="true">┬╖</span>
+            <span id="git-status-pill" class="meta-item">Git: ΓÇö</span>
+          </div>
+          <div class="inline-group">
+            <details class="action-menu" id="bb-steps-menu">
+              <summary class="btn-soft">Steps Γû╛</summary>
+              <div class="action-menu-panel" role="menu">
+                <button type="button" class="menu-item job-btn" data-recipe="local-ci">1. Local Test</button>
+                <button type="button" class="menu-item job-btn" data-recipe="export-bundle">2. Export USB</button>
+                <button type="button" class="menu-item" id="btn-sprint-autopilot">Run Queue</button>
+                <button type="button" class="menu-item" id="btn-gh-new-pr">New Draft PR</button>
+              </div>
+            </details>
+            <button type="button" id="btn-autopilot" class="btn-primary">Run Pipeline</button>
+          </div>
+        </div>
+
+        <!-- Hidden while idle; appears when Run Pipeline starts, fails, or cancels -->
+        <div class="auto-progress bb-progress hidden" id="autopilot-progress-strip" aria-live="polite">
+          <div class="inline-group">
+            <span class="auto-step-state" id="ap-step-ci">1. Local Test: Ready</span>
+            <span class="auto-arrow" aria-hidden="true">ΓåÆ</span>
+            <span class="auto-step-state" id="ap-step-export">2. Export USB: Ready</span>
+            <span class="auto-arrow" aria-hidden="true">ΓåÆ</span>
+            <span class="auto-step-state" id="ap-step-cloud">3. Cloud Build: Ready</span>
+          </div>
+          <div class="inline-group">
+            <span class="hint" id="autopilot-status-line">Local Test ΓåÆ Export USB ΓåÆ Cloud Build</span>
+            <span class="hint tnum" id="ap-elapsed"></span>
+            <button type="button" class="btn-soft hidden" id="btn-autopilot-cancel">Cancel</button>
+            <button type="button" class="btn-soft hidden" id="btn-autopilot-retry">Retry Pipeline</button>
+            <button type="button" class="meta-link hidden" id="ap-link-ci" data-gh-open="workflows">Runs ΓåÆ</button>
+          </div>
+        </div>
+
+        <!-- Compact 3-Item Build Readiness Strip -->
+        <div id="before-pillars-grid" class="pillar-grid bb-pillars">
+          <div class="surface-flat hint">Loading build checksΓÇª</div>
+        </div>
+
+        <!-- One Clean Sub-Tab Bar -->
+        <div class="subtabs bb-subtabs" id="before-subtabs" role="tablist" aria-label="Before Boot sections">
+          <button type="button" class="subtab active" role="tab" aria-selected="true" data-subtab-group="before" data-subtab="ci">CI &amp; ISO</button>
+          <button type="button" class="subtab" role="tab" aria-selected="false" data-subtab-group="before" data-subtab="tasks">Tasks &amp; PRs</button>
+          <button type="button" class="subtab" role="tab" aria-selected="false" data-subtab-group="before" data-subtab="updates">Updates</button>
+        </div>
+
+        <!-- SUB-TAB 1: CI & ISO (Default) -->
+        <div class="subtab-pane active" data-subtab-group="before" data-subtab-pane="ci">
+          <section class="surface focal-surface bb-gh-surface" id="github-control-deck" aria-label="GitHub Actions and Reviews">
+            <div class="gh-head">
+              <div class="gh-head-left">
+                <div class="meta-line">
+                  <strong class="bb-sec-title">GitHub CI</strong>
+                  <span id="gh-auth-pill" class="meta-item warn">CheckingΓÇª</span>
+                  <span id="gh-rate-pill" class="meta-item tnum hidden"></span>
+                  <span id="gh-repo-pill" class="hidden">BusinessBrokerage/ai-os-next</span>
+                  <span id="ci-status-badge" class="hidden">Idle</span>
+                </div>
+                <p class="hint mt-xs" id="ci-meta">Loading Actions statusΓÇª</p>
+              </div>
+              <div class="inline-group gh-actions">
+                <div id="gh-user-chip" class="gh-user-chip hidden" aria-live="polite">
+                  <img id="gh-user-avatar" class="gh-user-avatar hidden" alt="" referrerpolicy="no-referrer" />
+                  <span id="gh-user-login"></span>
+                </div>
+                <button type="button" id="btn-gh-poll" class="btn-ghost-sm" aria-pressed="true" title="Toggle 60s auto-refresh">Auto 60s</button>
+                <button type="button" id="btn-gh-refresh" class="btn-soft">Refresh</button>
+                <button type="button" id="btn-gh-signin" class="btn-soft">Sign in</button>
+                <button type="button" id="btn-gh-signout" class="btn-soft hidden">Sign out</button>
+              </div>
+            </div>
+
+            <div id="gh-setup-banner" class="gh-banner hidden mt-sm"></div>
+
+            <!-- Shown instead of empty dash-wall when signed out / no metrics yet -->
+            <div id="gh-auth-empty-bar" class="bb-empty-bar mt-sm">
+              <span>Sign in with GitHub to inspect live workflow runs, PR reviews, and CodeQL alerts.</span>
+              <button type="button" class="btn-soft" id="btn-bb-jump-tasks">Open Tasks (<span id="github-ready-count">0</span>) ΓåÆ</button>
+            </div>
+
+            <!-- Shown only when GitHub metrics are populated -->
+            <div class="gh-metrics-bar mt-sm hidden" id="gh-metrics-bar">
+              <div class="gh-metric"><span class="lbl">Active</span><span class="val tnum" id="gh-kpi-active">ΓÇö</span></div>
+              <div class="gh-metric"><span class="lbl">Failed</span><span class="val tnum" id="gh-kpi-failed">ΓÇö</span></div>
+              <div class="gh-metric"><span class="lbl">PRs</span><span class="val tnum" id="gh-kpi-prs">ΓÇö</span></div>
+              <div class="gh-metric"><span class="lbl">CodeQL</span><span class="val tnum" id="gh-kpi-codeql">ΓÇö</span></div>
+              <div class="gh-metric"><span class="lbl">Sprints</span><span class="val tnum" id="gh-kpi-sprints">ΓÇö</span></div>
+              <div class="gh-outcome-graph">
+                <div class="row-between">
+                  <span class="lbl">Recent Runs</span>
+                  <span class="hint tnum" id="gh-pass-rate">ΓÇö</span>
+                </div>
+                <div class="outcome-strip mt-xs" id="gh-outcome-strip" aria-label="Recent run timeline"></div>
+              </div>
+            </div>
+
+            <!-- Light inline segmented switch instead of a heavy 3rd tab bar -->
+            <div class="bb-gh-bar mt-sm">
+              <div class="segmented gh-tabs" role="tablist" aria-label="GitHub views">
+                <button type="button" class="seg-btn gh-tab active" role="tab" aria-selected="true" data-gh-tab="workflows">Workflows</button>
+                <button type="button" class="seg-btn gh-tab" role="tab" aria-selected="false" data-gh-tab="prs">PRs</button>
+                <button type="button" class="seg-btn gh-tab" role="tab" aria-selected="false" data-gh-tab="security">CodeQL &amp; Logs</button>
+              </div>
+              <div class="inline-group bb-wf-filters" id="gh-wf-filter-row">
+                <select id="gh-filter-workflow" aria-label="Filter workflow">
+                  <option value="">All workflows</option>
+                  <option value="ci-candidate.yml">Candidate OCI</option>
+                  <option value="ci-bootc.yml">CI &amp; bootc</option>
+                  <option value="build-iso.yml">USB ISO</option>
+                  <option value="code-quality.yml">CodeQL</option>
+                </select>
+                <input id="gh-filter-branch" type="text" placeholder="BranchΓÇª" style="width:120px" />
+                <button type="button" id="btn-gh-apply-filter" class="btn-ghost-sm hidden">Filter</button>
+                <span class="hint tnum" id="gh-runs-meta"></span>
+              </div>
+            </div>
+
+            <div class="gh-tabpanel active mt-sm" id="gh-pane-workflows" role="tabpanel">
+              <div class="gh-wf-grid" id="gh-workflows-grid">
+                <div class="empty-state">Loading workflowsΓÇª</div>
+              </div>
+              <div id="gh-runs-list" class="flat-list mt-sm">
+                <div class="empty-state">Loading runsΓÇª</div>
+              </div>
+              <div id="github-ready-list" class="hidden"></div>
+            </div>
+
+            <div class="gh-tabpanel mt-sm" id="gh-pane-prs" role="tabpanel">
+              <form id="gh-draft-pr-form" class="gh-pr-form hidden mb-sm">
+                <div class="row-between mb-xs">
+                  <strong>New Draft PR</strong>
+                  <div class="inline-group">
+                    <button type="button" id="btn-gh-autofill-pr" class="btn-soft">Auto-fill</button>
+                    <button type="button" id="btn-gh-close-pr-form" class="btn-soft">Close</button>
+                  </div>
+                </div>
+                <div class="gh-form-grid">
+                  <label class="field-label">
+                    <span>Title</span>
+                    <input id="gh-pr-title" type="text" placeholder="feat(ai-os): sprint update" required maxlength="140" />
+                  </label>
+                  <label class="field-label">
+                    <span>Branch</span>
+                    <input id="gh-pr-head" list="gh-branch-datalist" placeholder="sprint/feature" required />
+                  </label>
+                  <label class="field-label">
+                    <span>Base</span>
+                    <select id="gh-pr-base">
+                      <option value="main" selected>main</option>
+                      <option value="master">master</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="field-label mt-xs">
+                  <span>Notes (optional)</span>
+                  <textarea id="gh-pr-body" rows="2" placeholder="Summary and test statusΓÇª"></textarea>
+                </label>
+                <div class="inline-group mt-sm">
+                  <button type="submit" id="btn-gh-submit-pr" class="btn-primary">Create Draft PR</button>
+                  <span class="hint" id="gh-pr-form-msg"></span>
+                </div>
+              </form>
+
+              <div id="gh-pulls-list" class="flat-list">
+                <div class="empty-state">Loading pull requestsΓÇª</div>
+              </div>
+
+              <div id="gh-pr-inspector" class="gh-inspector hidden mt-sm"></div>
+            </div>
+
+            <div class="gh-tabpanel mt-sm" id="gh-pane-security" role="tabpanel">
+              <div class="sub-block">
+                <div class="row-between">
+                  <div class="section-label" style="margin:0">CodeQL Alerts</div>
+                  <div class="meta-line" id="gh-codeql-chips"></div>
+                </div>
+                <p class="hint mt-xs" id="gh-codeql-meta">Rust, Python, JS/TS &amp; Actions.</p>
+                <div id="gh-codeql-list" class="flat-list mt-xs">
+                  <div class="hint">No alerts loaded yet.</div>
+                </div>
+              </div>
+
+              <details class="disclosure mt-sm" id="gh-log-disclosure">
+                <summary>Job Logs</summary>
+                <div class="row-between mt-xs">
+                  <p class="hint" id="gh-log-meta">Open "View Logs" on any job.</p>
+                  <div class="inline-group">
+                    <input id="gh-log-search" type="text" placeholder="SearchΓÇª" style="width:140px" />
+                    <select id="gh-log-filter" aria-label="Filter severity">
+                      <option value="all">All</option>
+                      <option value="errors">Errors</option>
+                      <option value="warnings">Warnings</option>
+                    </select>
+                    <button type="button" id="btn-gh-log-copy" class="btn-soft">Copy</button>
+                  </div>
+                </div>
+                <div id="gh-log-stats" class="meta-line mt-xs"></div>
+                <pre id="gh-log-output" class="terminal mt-xs">No log loaded.</pre>
+              </details>
+            </div>
+
+            <datalist id="gh-branch-datalist"></datalist>
+
+            <div id="gh-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gh-confirm-title">
+              <div class="modal-card">
+                <h3 id="gh-confirm-title">Confirm</h3>
+                <p id="gh-confirm-msg" class="hint mt-xs"></p>
+                <div class="inline-group mt" style="justify-content:flex-end">
+                  <button type="button" id="btn-gh-confirm-cancel" class="btn-soft">Cancel</button>
+                  <button type="button" id="btn-gh-confirm-ok" class="btn-primary">Confirm</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Secondary Build Tools: Clean Collapsed Drawers -->
+          <div class="bb-drawers mt-sm">
+            <details class="surface disclosure" id="local-log-disclosure">
+              <summary>Local Build Log &amp; Recipes</summary>
+              <div class="row-between mt-xs mb-xs">
+                <div class="inline-group">
+                  <button type="button" class="btn-soft job-btn" data-recipe="compile-rust">Compile</button>
+                  <button type="button" class="btn-soft job-btn" data-recipe="repo-sync">Sync</button>
+                  <button type="button" class="btn-soft job-btn" data-recipe="recompile-rust">Clean Build</button>
+                  <button type="button" class="btn-soft job-btn" data-recipe="bootc-build">Build OCI</button>
+                </div>
+                <div class="inline-group">
+                  <button type="button" id="btn-diagnose-job" class="btn-soft" disabled>Diagnose</button>
+                  <button type="button" id="btn-cancel-job" class="btn-danger" disabled>Stop</button>
+                </div>
+              </div>
+              <pre id="build-console" class="terminal" style="max-height:190px">Ready.</pre>
+            </details>
+
+            <details class="surface disclosure">
+              <summary>Flash USB Drive (3 Steps)</summary>
+              <ol class="guide-list mt-xs" style="gap:8px">
+                <li>Flash <strong>Bazzite (nvidia-open)</strong> in DD mode onto a spare USB drive.</li>
+                <li>Keep USB SSD awake:
+                  <div class="cmd-box mt-xs"><span id="cmd-usb">sudo rpm-ostree kargs --append=usbcore.autosuspend=-1</span><button type="button" class="btn-soft" data-copy="cmd-usb">Copy</button></div>
+                </li>
+                <li>Switch to AI-OS:
+                  <div class="cmd-box mt-xs"><span id="cmd-switch">sudo bootc switch ghcr.io/businessbrokerage/ai-os:canary</span><button type="button" class="btn-soft" data-copy="cmd-switch">Copy</button></div>
+                </li>
+              </ol>
+            </details>
+
+            <details class="surface disclosure">
+              <summary>Containerfile Preview</summary>
+              <div class="row-between mt-xs mb-xs">
+                <span class="hint">Generated from active profile layers.</span>
+                <button type="button" id="btn-gen-cf" class="btn-soft">Refresh</button>
+              </div>
+              <pre id="containerfile-preview" class="code-box">Click Refresh to preview.</pre>
+            </details>
+
+            <details class="surface disclosure">
+              <summary>Build-Time Capabilities</summary>
+              <div id="before-capabilities-grid" class="cap-grid-2 mt-xs"></div>
+            </details>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 2: TASKS & PRs (Actionable First) -->
+        <div class="subtab-pane" data-subtab-group="before" data-subtab-pane="tasks">
+          <div class="surface" id="pro-tasks-card">
+            <!-- Single Action Toolbar: Priority Filter Tabs + Search + Primary Run + Actions Menu -->
+            <div class="bb-task-bar">
+              <div class="inline-group">
+                <div class="segmented" id="sprint-filter-pills" role="group" aria-label="Filter tasks">
+                  <button type="button" class="seg-btn active" data-tfilter="open">Open</button>
+                  <button type="button" class="seg-btn" data-tfilter="pending">Waiting</button>
+                  <button type="button" class="seg-btn" data-tfilter="escalated">Review</button>
+                  <button type="button" class="seg-btn" data-tfilter="passed">Done</button>
+                  <button type="button" class="seg-btn" data-tfilter="all">All</button>
+                </div>
+                <input id="task-search" type="search" class="task-search-input" placeholder="Search ID or fileΓÇª" aria-label="Search tasks" />
+              </div>
+
+              <div class="inline-group">
+                <button type="button" id="btn-toggle-quick-task" class="btn-soft">+ Add Task</button>
+                <details class="action-menu">
+                  <summary class="btn-soft">Actions Γû╛</summary>
+                  <div class="action-menu-panel" role="menu">
+                    <button type="button" class="menu-item" id="btn-retry-failed">Retry Failed (0)</button>
+                    <button type="button" class="menu-item" id="btn-sprint-local-ci">Local Check</button>
+                    <button type="button" class="menu-item" id="btn-copy-escalation">Escalation Pack</button>
+                    <button type="button" class="menu-item" id="btn-preview-pr">Preview PR</button>
+                    <button type="button" class="menu-item" id="btn-create-pr">Draft PR</button>
+                    <div class="menu-sep"></div>
+                    <button type="button" class="menu-item" id="btn-sprint-os">Check OS Files</button>
+                    <button type="button" class="menu-item" id="btn-sprint-safety">Check Safety</button>
+                    <button type="button" class="menu-item" id="btn-sprint-phase3">Generate Next Tickets</button>
+                    <div class="menu-sep"></div>
+                    <button type="button" class="menu-item" id="btn-refresh-tasks">Refresh Queue</button>
+                  </div>
+                </details>
+                <button type="button" id="btn-run-sprint" class="btn-primary">Run</button>
+              </div>
+            </div>
+
+            <!-- Quick Add Form (collapsed until clicked) -->
+            <form id="quick-task-form" class="quick-task-form hidden mt-sm">
+              <input name="title" placeholder="Title" required />
+              <input name="file" placeholder="File path" required />
+              <input name="goal" placeholder="Change goal" required />
+              <input name="verify" placeholder="Test cmd (optional)" />
+              <button type="submit" class="btn-primary">Add</button>
+            </form>
+
+            <!-- Live Sprint Strip (hidden while idle) -->
+            <div id="sprint-live-panel" class="live-strip hidden mt-sm" aria-live="polite">
+              <div class="row-between">
+                <strong id="sprint-live-summary" class="hint" style="color:var(--text)">Ready.</strong>
+                <div class="meta-line tnum">
+                  <span id="sprint-live-counter">0 / 0</span>
+                  <span class="meta-sep" aria-hidden="true">┬╖</span>
+                  <span id="sprint-live-timer">0.0s</span>
+                </div>
+              </div>
+              <div class="meter-track mt-xs">
+                <div id="sprint-progress-fill" class="meter-fill" style="width:0%"></div>
+              </div>
+              <div id="sprint-event-feed" class="event-feed mt-xs"></div>
+            </div>
+
+            <!-- Ultra-Compact Task Table (4 columns, 20-row cap, priority-ordered) -->
+            <div class="table-wrap bb-table-wrap mt-sm">
+              <table class="bb-table bb-table-compact">
+                <thead>
+                  <tr><th>ID</th><th>Status</th><th>Task</th><th style="text-align:right">Actions</th></tr>
+                </thead>
+                <tbody id="ticket-rows"></tbody>
+              </table>
+            </div>
+            <div class="bb-table-more hidden mt-xs" id="tasks-more-bar">
+              <button type="button" class="meta-link" id="btn-tasks-show-all">Show all ΓåÆ</button>
+            </div>
+
+            <!-- Hidden/collapsed legacy KPI container retained safely -->
+            <div id="task-kpis" class="hidden"></div>
+
+            <!-- Independent Promotion Gate (dry-run default, human-only approval) -->
+            <section class="bridge-section mt" id="bridge-gate-section" aria-label="Promotion Gate">
+              <div class="row-between">
+                <div class="bridge-sec-head">
+                  <h3>Promotion Gate</h3>
+                  <span class="hint">Dry-run default ┬╖ AI cannot self-approve</span>
+                </div>
+                <div class="inline-group">
+                  <button type="button" id="btn-bridge-check" class="btn-soft">Check Contract</button>
+                  <button type="button" id="btn-bridge-new-proposal" class="btn-soft">+ Proposal</button>
+                </div>
+              </div>
+
+              <form id="bridge-proposal-form" class="bridge-form hidden mt-xs">
+                <select name="kind" aria-label="Proposal kind">
+                  <option value="image_promotion">Image Promotion</option>
+                  <option value="privileged_rpc">Privileged RPC</option>
+                  <option value="security_ticket">Security Ticket</option>
+                  <option value="draft_pr">Draft PR</option>
+                  <option value="policy_change">Policy Change</option>
+                </select>
+                <input name="title" placeholder="Proposal title (e.g. Promote v2.5.2 bootc)" required />
+                <input name="target" placeholder="Target (e.g. os/Containerfile)" value="os/Containerfile" required />
+                <select name="rpc_method" id="bridge-rpc-select" aria-label="RPC method (optional)">
+                  <option value="">RPC: None</option>
+                </select>
+                <button type="submit" class="btn-primary">Queue Dry-Run</button>
+              </form>
+
+              <div id="bridge-gate-msg" class="hint mt-xs hidden" aria-live="polite"></div>
+              <div id="bridge-proposals-list" class="bridge-list mt-xs">
+                <div class="hint">No pending promotions. Queue a dry-run proposal or run a contract check.</div>
+              </div>
+            </section>
+
+            <!-- Collapsible Append-Only Receipt Audit Log -->
+            <details class="inline-disclosure mt-sm" id="bridge-receipts-disclosure">
+              <summary>Receipt Audit Log <span id="bridge-receipts-summary" class="hint tnum ml-xs">0 entries</span></summary>
+              <div class="bridge-receipts-bar mt-xs">
+                <div class="segmented" id="bridge-receipt-filters" role="group" aria-label="Filter receipts">
+                  <button type="button" class="seg-btn active" data-rfilter="all">All</button>
+                  <button type="button" class="seg-btn" data-rfilter="dry_run">Dry-Run</button>
+                  <button type="button" class="seg-btn" data-rfilter="approved">Approved</button>
+                  <button type="button" class="seg-btn" data-rfilter="blocked">Blocked</button>
+                </div>
+                <div class="inline-group">
+                  <span id="bridge-chain-status" class="hint tnum">Chain: Valid</span>
+                  <button type="button" id="btn-bridge-export-md" class="btn-soft">Export .md</button>
+                  <button type="button" id="btn-bridge-export-json" class="btn-soft">Export .json</button>
+                </div>
+              </div>
+              <div class="table-wrap mt-xs">
+                <table class="bb-table bb-table-receipts">
+                  <thead>
+                    <tr><th>Time</th><th>Action</th><th>Tier</th><th>Decision</th><th>Actor</th><th>Summary</th></tr>
+                  </thead>
+                  <tbody id="bridge-receipts-rows">
+                    <tr><td colspan="6" class="hint">No receipts recorded yet.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </details>
+
+            <!-- Dynamic Escalation Pack fallback dialog (hidden unless clipboard blocked or previewed) -->
+            <div id="bridge-escalation-preview" class="bridge-esc-box hidden mt-xs">
+              <div class="row-between">
+                <strong id="bridge-esc-title">Escalation Pack</strong>
+                <button type="button" id="btn-bridge-esc-close" class="btn-soft">Close</button>
+              </div>
+              <textarea id="bridge-esc-text" rows="8" readonly aria-label="Escalation pack text"></textarea>
+            </div>
+
+            <!-- Compact Collapsed Utilities -->
+            <div class="bb-drawers mt-sm">
+              <details class="inline-disclosure" id="schedule-disclosure">
+                <summary>Schedule &amp; Runner Options <span id="schedule-status-pill" class="hint ml-xs">OFF</span></summary>
+                <div class="autopilot-row mt-xs" id="autopilot-bar">
+                  <div class="inline-group">
+                    <select id="run-backend-select" aria-label="Execution route">
+                      <option value="auto" selected>Route: Auto</option>
+                      <option value="gpu">Route: GPU</option>
+                      <option value="cpu">Route: CPU</option>
+                      <option value="dry-run">Route: Dry-Run</option>
+                    </select>
+                    <label class="inline-check">
+                      <input id="chk-autopilot-pr" type="checkbox" />
+                      <span>Auto Draft PR</span>
+                    </label>
+                    <label class="inline-check">
+                      <input id="chk-sprint-schedule" type="checkbox" />
+                      <span>Schedule</span>
+                    </label>
+                    <select id="sel-schedule-interval" aria-label="Interval">
+                      <option value="30">30m</option>
+                      <option value="60" selected>60m</option>
+                      <option value="180">180m</option>
+                      <option value="1440">Daily</option>
+                    </select>
+                    <label class="inline-check">
+                      <input id="chk-sprint-autorun" type="checkbox" checked />
+                      <span>Auto-run</span>
+                    </label>
+                    <button type="button" id="btn-preset-nightly" class="btn-soft">Nightly Auto-Check</button>
+                  </div>
+                  <span class="hint" id="agent-lease-pill">1 GPU slot</span>
+                </div>
+              </details>
+
+              <details class="inline-disclosure">
+                <summary>Output &amp; Translator</summary>
+                <div id="json-translator-toolbar" class="inline-group mt-xs mb-xs">
+                  <button type="button" id="btn-translate-last" class="btn-soft">Translate Last</button>
+                  <button type="button" id="btn-translate-clear" class="btn-soft">Clear</button>
+                </div>
+                <div id="json-translator-output" class="code-box mb-xs"></div>
+                <pre id="task-console" class="code-box">Ready.</pre>
+              </details>
+
+              <details class="inline-disclosure" id="learning-engine-card">
+                <summary>Worker Route Health (<span id="learn-pref-pill" class="hint">gpu_gateway</span>)</summary>
+                <div class="row-between mt-xs mb-xs">
+                  <span class="hint">Reward/EMA telemetry across GPU and CPU gateways.</span>
+                  <button type="button" id="btn-refresh-learning" class="btn-soft">Refresh</button>
+                </div>
+                <div class="inline-kpi-strip" id="learning-kpis"></div>
+                <div class="formula-grid mt-sm" id="learning-formulas"></div>
+                <div class="mt-sm" id="learning-efficiency-panel">
+                  <div class="section-label">Route Efficiency (Last 20)</div>
+                  <div class="route-bars mt-xs" id="learning-efficiency"></div>
+                </div>
+                <div class="two-col-equal mt-sm">
+                  <div>
+                    <div class="section-label">Failure Hints</div>
+                    <div id="learning-taxonomy" class="meta-line mb-xs"></div>
+                    <ul id="learning-hints" class="hints-list"></ul>
+                  </div>
+                  <div>
+                    <div class="section-label">Recent Episodes</div>
+                    <div id="learning-episodes" class="flat-list"></div>
+                  </div>
+                </div>
+                <div id="learning-plan-view" class="plan-view hidden mt-sm"></div>
+              </details>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 3: UPDATES (Calm List First; Secondary Tools Collapsed) -->
+        <div class="subtab-pane" data-subtab-group="before" data-subtab-pane="updates">
+          <div class="surface">
+            <div class="row-between mb-xs">
+              <div>
+                <h3 style="margin:0">Upstream Updates</h3>
+                <p class="hint" id="radar-meta">Checking upstreamΓÇª</p>
+              </div>
+              <div class="inline-group">
+                <button type="button" id="btn-scan-radar" class="btn-soft">Check</button>
+                <button type="button" id="btn-smart-refresh" class="btn-primary">Scan</button>
+              </div>
+            </div>
+
+            <div class="filter-bar mt-xs">
+              <div class="segmented" id="kb-filters">
+                <button type="button" class="seg-btn active" data-kb-filter="all">All</button>
+                <button type="button" class="seg-btn" data-kb-filter="installed">Installed</button>
+                <button type="button" class="seg-btn" data-kb-filter="available">Available</button>
+                <button type="button" class="seg-btn" data-kb-filter="research">Summaries</button>
+                <button type="button" class="seg-btn" data-kb-filter="docs">Notes</button>
+              </div>
+              <input id="kb-search" placeholder="FilterΓÇª" style="min-width:190px" />
+            </div>
+            <div class="inline-kpi-strip hidden" id="kb-kpis"></div>
+            <div id="kb-list" class="flat-list mt-sm"></div>
+          </div>
+
+          <div class="bb-drawers mt-sm">
+            <details class="surface disclosure">
+              <summary>Layer Update Status &amp; Schedule</summary>
+              <div class="row-between mt-xs mb-xs">
+                <span class="hint">Tracked upstream OS layer refs.</span>
+                <button type="button" id="btn-show-sched" class="btn-soft">View Schedule</button>
+              </div>
+              <div id="radar-list" class="flat-list"></div>
+              <pre id="scheduler-box" class="code-box hidden mt-xs"></pre>
+            </details>
+
+            <details class="surface disclosure">
+              <summary>Discover Repos &amp; Crates</summary>
+              <form id="discover-form" class="inline-form mt-xs">
+                <input id="discover-query" name="query" placeholder="wayland, ebpf, local ttsΓÇª" required />
+                <select name="source">
+                  <option value="github">GitHub</option>
+                  <option value="crates">Crates.io</option>
+                </select>
+                <button type="submit" class="btn-primary">Search</button>
+              </form>
+              <label class="inline-check mt-xs">
+                <input id="discover-ai" type="checkbox" />
+                <span>AI recommend top 1ΓÇô2</span>
+              </label>
+              <div id="discover-rec" class="callout hidden mt-xs"></div>
+              <div id="discover-results" class="card-grid mt-xs"></div>
+            </details>
+
+            <details class="surface disclosure">
+              <summary>Update Studio App</summary>
+              <div class="row-between mt-xs">
+                <p class="hint" id="self-upgrade-status">Safe standalone upgrade with rollback.</p>
+                <div class="inline-group">
+                  <button type="button" id="btn-check-upgrade" class="btn-soft">Check</button>
+                  <button type="button" id="btn-apply-upgrade" class="btn-soft">Upgrade</button>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: AFTER BOOT ΓÇö PURE RUNNING OS -->
+      <section id="step-3" class="wizard-step" aria-label="After Boot: Running OS">
+        <div class="view-head">
+          <div>
+            <div class="phase-kicker after">After Boot ┬╖ Running OS</div>
+            <h1>Live OS Features &amp; Services</h1>
+            <p class="lead">Everything that actually runs inside the booted OS: capabilities, services, UI, safety, and profiles.</p>
+          </div>
+          <span class="hint">Build &amp; ISO live in Before Boot</span>
+        </div>
+
+        <!-- Compact 4-Item Runtime Readiness Strip -->
+        <div id="after-pillars-grid" class="pillar-grid">
+          <div class="surface-flat hint">Loading OS checksΓÇª</div>
+        </div>
+
+        <!-- Clean Sub-Tabs inside After Boot -->
+        <div class="subtabs" id="after-subtabs" role="tablist" aria-label="After Boot sections">
+          <button type="button" class="subtab active" role="tab" aria-selected="true" data-subtab-group="after" data-subtab="runtime">Capabilities &amp; Services</button>
+          <button type="button" class="subtab" role="tab" aria-selected="false" data-subtab-group="after" data-subtab="profiles">Profiles &amp; Endpoints</button>
+        </div>
+
+        <!-- SUB-TAB 1: CAPABILITIES & SERVICES (Default) -->
+        <div class="subtab-pane active" data-subtab-group="after" data-subtab-pane="runtime">
+          <div class="row-between mb-sm">
+            <h2>Running-OS Capabilities</h2>
+            <div class="segmented" id="cap-filter-pills" role="group" aria-label="Filter capabilities">
+              <button type="button" class="seg-btn active" data-cap-filter="all">All</button>
+              <button type="button" class="seg-btn" data-cap-filter="sorted">Sorted</button>
+              <button type="button" class="seg-btn" data-cap-filter="needs_verify">Needs test</button>
+              <button type="button" class="seg-btn" data-cap-filter="optional">Optional</button>
+            </div>
+          </div>
+          <div id="capabilities-grid" class="cap-grid">
+            <div class="surface-flat hint">Loading capabilitiesΓÇª</div>
+          </div>
+
+          <div class="surface mt">
+            <div class="row-between mb-xs">
+              <div>
+                <h2>Background Services</h2>
+                <p class="hint">Units in <code>os/systemd/</code> and boot auto-start status.</p>
+              </div>
+              <span class="hint tnum" id="services-summary-line">ΓÇö</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Unit</th><th>Type</th><th>Packaged</th><th>Boot Start</th><th>Role</th></tr>
+                </thead>
+                <tbody id="services-table-body">
+                  <tr><td colspan="5" class="hint">Loading servicesΓÇª</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 2: PROFILES & ENDPOINTS -->
+        <div class="subtab-pane" data-subtab-group="after" data-subtab-pane="profiles">
+          <div class="row-between mb-sm">
+            <div>
+              <h2>OS Profiles &amp; Features</h2>
+              <p class="hint">Hardware presets and layers baked into the OS.</p>
+            </div>
+            <div class="inline-group">
+              <select id="profile-select" aria-label="OS Profile"></select>
+              <button type="button" id="btn-new-profile" class="btn-soft">+ Profile</button>
+              <button type="button" id="btn-toggle-custom-layer" class="btn-soft">+ Layer</button>
+            </div>
+          </div>
+
+          <div class="surface-flat pc-summary-line" id="pc-summary">
+            <span class="pc-title">Reading PC specsΓÇª</span>
+            <span class="meta-line" id="pc-chips"></span>
+          </div>
+
+          <div class="preset-grid mt-sm" id="preset-grid">
+            <button type="button" class="preset-card active" data-preset="gaming">
+              <div class="preset-kicker">Recommended</div>
+              <h3>Gaming &amp; AI Laptop</h3>
+              <p>Full FPS, Wayland HUD, offline voice, single-resident GPU AI.</p>
+              <div class="preset-meta">6 GB+ GPU ┬╖ 16 GB RAM</div>
+            </button>
+            <button type="button" class="preset-card" data-preset="battery">
+              <div class="preset-kicker">Light &amp; Cool</div>
+              <h3>Battery OS</h3>
+              <p>CPU-only mode for everyday laptops with minimal draw.</p>
+              <div class="preset-meta">Any CPU ┬╖ 8ΓÇô16 GB RAM</div>
+            </button>
+            <button type="button" class="preset-card" data-preset="workstation">
+              <div class="preset-kicker">Power User</div>
+              <h3>Research Workstation</h3>
+              <p>Full layer stack with extra diagnostics and AI headroom.</p>
+              <div class="preset-meta">8 GB+ GPU ┬╖ 24ΓÇô32 GB RAM</div>
+            </button>
+          </div>
+
+          <div id="layer-warnings" class="alerts mt-sm"></div>
+
+          <div id="custom-layer-drawer" class="surface hidden mt-sm">
+            <h3>Add Custom Layer</h3>
+            <form id="add-layer-form" class="form-grid mt-xs">
+              <input name="id" placeholder="ID (e.g. my-theme)" required />
+              <input name="name" placeholder="Name" required />
+              <select name="category">
+                <option value="custom_repo">Custom</option>
+                <option value="hud">HUD</option>
+                <option value="voice">Voice</option>
+                <option value="security">Security</option>
+                <option value="inference">AI Engine</option>
+                <option value="kernel">Kernel</option>
+              </select>
+              <input name="repo_url" placeholder="Git URL (optional)" />
+              <input name="ref" placeholder="Branch" value="main" />
+              <button type="submit" class="btn-primary">Add</button>
+            </form>
+          </div>
+
+          <div class="row-between mt mb-xs">
+            <h3>Included Features</h3>
+            <span class="hint" id="layers-count-hint">LoadingΓÇª</span>
+          </div>
+          <div id="layers-grid" class="card-grid"></div>
+
+          <div class="split-row mt">
+            <div class="surface">
+              <div class="row-between mb-xs">
+                <h3>Varlink Endpoints</h3>
+                <span class="hint">ai-osd</span>
+              </div>
+              <div id="varlink-pills" class="endpoint-list"></div>
+            </div>
+
+            <div class="surface">
+              <div class="row-between mb-xs">
+                <h3>Quick Workflows</h3>
+                <span class="hint">Starter templates</span>
+              </div>
+              <div class="goal-list" id="goal-grid">
+                <button type="button" class="goal-item" data-goal="new-repo" aria-pressed="false">
+                  <span class="goal-title">New Software Repo</span>
+                  <span class="goal-desc">AGENTS.md, llms.txt &amp; starter queue.</span>
+                </button>
+                <button type="button" class="goal-item" data-goal="report-room" aria-pressed="false">
+                  <span class="goal-title">PDF / Report Room</span>
+                  <span class="goal-desc">Docling CPU (:5001) + Open WebUI (:3000).</span>
+                </button>
+                <button type="button" class="goal-item" data-goal="upgrade-engine" aria-pressed="false">
+                  <span class="goal-title">Upgrade AI-OS Engine</span>
+                  <span class="goal-desc">Rust, QML v2 &amp; shader checks.</span>
+                </button>
+              </div>
+              <div id="goal-prompt-hint" class="callout hidden mt-xs"></div>
+            </div>
+          </div>
+
+          <details class="surface disclosure mt">
+            <summary>Local AI Endpoints &amp; Host Tools</summary>
+            <div id="toolchain-chips" class="meta-line mt-xs mb-xs"></div>
+            <form id="settings-form" class="settings-grid">
+              <label class="field-label">
+                <span>GPU Endpoint</span>
+                <input id="set-endpoint" name="endpoint" placeholder="127.0.0.1:12349/v1/chat/completions" required />
+              </label>
+              <label class="field-label">
+                <span>GPU Model</span>
+                <input id="set-model" name="model" placeholder="qwen3.5-4b-mtp@q4_k_m" required />
+              </label>
+              <label class="field-label">
+                <span>CPU Endpoint (0 MB VRAM)</span>
+                <input id="set-cpu-endpoint" name="cpu_endpoint" placeholder="127.0.0.1:8081/v1/chat/completions" />
+              </label>
+              <label class="field-label">
+                <span>CPU Model</span>
+                <input id="set-cpu-model" name="cpu_model" placeholder="LFM3-1.7B-Q4_K_M" />
+              </label>
+              <div class="inline-group settings-actions">
+                <button type="submit" class="btn-soft">Save</button>
+                <button type="button" id="btn-autodetect-ai" class="btn-primary">Auto-Detect</button>
+              </div>
+            </form>
+            <p class="hint mt-xs" id="settings-status">Loopback only.</p>
+          </details>
+        </div>
+
+        <div class="view-nav">
+          <button type="button" class="btn-soft" data-goto="2">ΓåÉ Before Boot</button>
+          <button type="button" class="btn-primary" data-goto="4">Models ΓåÆ</button>
+        </div>
+      </section>
+
+      <!-- VIEW 4: LOCAL AI MODELS & VRAM -->
+      <section id="step-4" class="wizard-step" aria-label="Models and VRAM Budget">
+        <div class="view-head">
+          <div>
+            <div class="phase-kicker after">After Boot ┬╖ AI Runtime</div>
+            <h1>Local AI Models</h1>
+            <p class="lead">One GPU model at a time; CPU router uses 0 MB VRAM.</p>
+          </div>
+          <label class="inline-check">
+            <input id="model-ext-toggle" type="checkbox" />
+            <span>External monitor (4,800 MB cap)</span>
+          </label>
+        </div>
+
+        <div class="surface" id="vram-budget-card">
+          <div class="row-between">
+            <strong id="vram-budget-label">VRAM Ceiling: 5,300 MB / 6,144 MB</strong>
+            <span class="hint tnum" id="vram-budget-reserve">844 MB reserved</span>
+          </div>
+          <div class="vram-bar-track mt-xs">
+            <div class="vram-bar-fill" id="vram-budget-fill" style="width:86%"></div>
+            <div class="vram-bar-reserve" id="vram-budget-resbar" style="width:14%"></div>
+          </div>
+          <div class="vram-guard-row mt-sm">
+            <div class="meta-line tnum">
+              <span id="vram-guard-slot">Slot: 0/1 Active</span>
+              <span class="meta-sep" aria-hidden="true">┬╖</span>
+              <span id="vram-guard-mode">Mode: Standby</span>
+              <span class="meta-sep" aria-hidden="true">┬╖</span>
+              <span id="vram-guard-headroom">Headroom: 5,300 MB</span>
+            </div>
+            <div class="inline-group">
+              <select id="vram-test-model" aria-label="Model reservation profile">
+                <option value="Qwen3.5-4B Q4_K_M|3200">Qwen3.5-4B (3,200 MB)</option>
+                <option value="Qwen3.5-9B IQ3_XS|4650">Qwen3.5-9B (4,650 MB)</option>
+                <option value="LFM3-1.7B Q4_K_M|1400">LFM3-1.7B (1,400 MB)</option>
+                <option value="Oversized-14B Test|7200">Oversized 14B (7,200 MB ΓÇö tests cap)</option>
+              </select>
+              <button type="button" id="btn-vram-reserve" class="btn-soft">Reserve Slot</button>
+              <button type="button" id="btn-vram-yield" class="btn-soft">Yield for Game</button>
+            </div>
+          </div>
+          <div class="vram-guard-row mt-xs">
+            <div class="meta-line tnum">
+              <span id="cpu-companion-slot">CPU Companion: 0/1 Active (0 MB VRAM)</span>
+            </div>
+            <div class="inline-group">
+              <select id="cpu-companion-model" aria-label="Dual-use CPU companion model">
+                <option value="Qwen3.5-0.8B-Q8_0.gguf|1100|scout,log-filter">Qwen3.5-0.8B Q8_0 (1,100 MB RAM ┬╖ 0 VRAM)</option>
+                <option value="LFM3-1.7B-Q4_K_M.gguf|2200|scout,digest">LFM3-1.7B Q4_K_M (2,200 MB RAM ┬╖ 0 VRAM)</option>
+                <option value="nomic-embed-text-v1.5.Q8_0.gguf|350|embed,rrf-search">nomic-embed-text v1.5 (350 MB RAM ┬╖ 0 VRAM)</option>
+              </select>
+              <button type="button" id="btn-cpu-reserve" class="btn-soft">Pair CPU</button>
+              <button type="button" id="btn-cpu-release" class="btn-soft">Release CPU</button>
+            </div>
+          </div>
+          <div id="vram-guard-msg" class="hint mt-xs hidden" aria-live="polite"></div>
+        </div>
+
+        <!-- Task-Aware Small-Model Finder (Local Knowledge + Live Hugging Face GGUF Search) -->
+        <div class="surface mt" id="model-finder-card">
+          <div class="row-between">
+            <div class="bridge-sec-head">
+              <h3>Smart Model Finder</h3>
+              <span class="hint">Local knowledge + online GGUF search ┬╖ dual-use safe (1 GPU + 1 CPU @ 0 MB VRAM)</span>
+            </div>
+          </div>
+          <div class="model-finder-bar mt-xs">
+            <input id="model-finder-query" type="search" placeholder="Task goal or topic (e.g. Rust refactor, UI vision, log search, embeddings)ΓÇª" aria-label="Search knowledge and models for task" />
+            <button type="button" id="btn-model-match-local" class="btn-primary">Match Local Knowledge</button>
+            <button type="button" id="btn-model-search-online" class="btn-soft">Search Hugging Face</button>
+          </div>
+          <div id="model-finder-rec" class="mt-xs hidden" aria-live="polite"></div>
+          <div id="model-finder-online" class="mt-xs hidden" aria-live="polite"></div>
+          <div id="model-finder-msg" class="hint mt-xs hidden" aria-live="polite"></div>
+        </div>
+
+        <div class="surface mt" id="models-runtime-card">
+          <div class="row-between mb-xs">
+            <h3>Active Engines</h3>
+            <button type="button" id="btn-models-autodetect" class="btn-soft">Check</button>
+          </div>
+          <div class="two-col-equal" id="models-runtime-grid"></div>
+        </div>
+
+        <div class="card-grid mt" id="models-grid"></div>
+
+        <div class="surface mt" id="upgrade-recs-card">
+          <div class="row-between mb-xs">
+            <h3>Recommended Upgrades</h3>
+            <span class="hint">Manual download only</span>
+          </div>
+          <div id="upgrade-recs-grid" class="card-grid"></div>
+        </div>
+
+        <details class="surface disclosure mt" id="download-model-drawer">
+          <summary>Download Model (Checksum Verified)</summary>
+          <form id="download-model-form" class="form-grid mt-xs">
+            <input name="filename" placeholder="model.gguf" required />
+            <input name="url" placeholder="Direct URL" required />
+            <input name="sha256" placeholder="SHA256 (optional)" />
+            <button type="submit" class="btn-primary">Queue Download</button>
+          </form>
+          <pre id="model-console" class="code-box mt-xs">Ready.</pre>
+        </details>
+
+        <div class="view-nav">
+          <button type="button" class="btn-soft" data-goto="3">ΓåÉ After Boot</button>
+          <button type="button" class="btn-soft" data-goto="1">Overview</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Quiet Footer -->
+    <footer class="quiet-footer">
+      <div class="meta-line">
+        <span id="foot-profile">Profile: default</span>
+        <span class="meta-sep" aria-hidden="true">┬╖</span>
+        <span id="foot-ai">AI: Standby</span>
+        <span class="meta-sep" aria-hidden="true">┬╖</span>
+        <span>Standalone dashboard (not inside OS ISO)</span>
+      </div>
+      <button type="button" class="meta-link" id="foot-cmdk-btn">Commands (Ctrl+K)</button>
+    </footer>
+  </div>
+
+  <!-- New Profile Modal -->
+  <div id="profile-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+    <form id="profile-modal-form" class="modal-card">
+      <h3 id="profile-modal-title">New OS Profile</h3>
+      <p class="hint mt-xs">Lowercase letters, numbers, hyphens, or underscores.</p>
+      <input id="profile-modal-input" class="mt-sm" style="width:100%" placeholder="e.g. dev-laptop" maxlength="40" required autocomplete="off" />
+      <div class="inline-group mt" style="justify-content:flex-end">
+        <button type="button" id="btn-profile-cancel" class="btn-soft">Cancel</button>
+        <button type="submit" class="btn-primary">Create</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Command Palette (Ctrl+K) -->
+  <div id="cmdk-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Command Palette" style="align-items:flex-start;padding-top:14vh">
+    <div class="cmdk-dialog">
+      <input id="cmdk-input" class="cmdk-input" placeholder="Search views or actionsΓÇª (Esc)" autocomplete="off" />
+      <div id="cmdk-list" class="cmdk-list"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Onboarding Overlay -->
+  <div id="onboarding-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Welcome to AI-OS Studio">
+    <div class="modal-card" style="width:min(440px,calc(100vw - 32px))">
+      <h2>AI-OS Studio</h2>
+      <p class="hint mt-xs">Compact, automation-first control split cleanly by boot boundary.</p>
+      <ol class="onboarding-list mt">
+        <li><strong>Overview</strong> ΓÇö Live Before ΓåÆ ISO ΓåÆ After map.</li>
+        <li><strong>Before Boot</strong> ΓÇö One-click pipeline, CI, tasks &amp; updates.</li>
+        <li><strong>After Boot &amp; Models</strong> ΓÇö Capabilities, services, profiles &amp; VRAM.</li>
+      </ol>
+      <div class="inline-group mt" style="justify-content:flex-end">
+        <button type="button" id="btn-onboarding-skip" class="btn-soft">Skip</button>
+        <button type="button" id="btn-onboarding-start" class="btn-primary">Open Overview</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js?v=641"></script>
+  <script src="/github-panel.js?v=641"></script>
+</body>
+</html>

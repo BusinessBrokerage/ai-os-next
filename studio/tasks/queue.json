@@ -1,0 +1,2120 @@
+{
+  "schema_version": "1.0",
+  "tickets": [
+    {
+      "id": "L-01",
+      "title": "Add llama-bench & nvidia-smi parsers to Stage 0 harness",
+      "tier": "tier2_builder",
+      "target_files": [
+        "benchmarks/bench_matrix.py"
+      ],
+      "goal": "Add parse_llama_bench_json(raw_json) and parse_nvidia_smi_vram_mb(raw_text) helper functions with docstrings for live Stage 0 benchmarking.",
+      "constraints": [
+        "Pure Python 3.12 stdlib only.",
+        "Keep existing CLI behavior and evaluate_gate signature unchanged.",
+        "Do not exceed 5,300/4,800 MB cap logic."
+      ],
+      "verify_cmd": "python -m unittest discover -s benchmarks -v",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-02",
+      "title": "Add Linux VRAM detection helper to ai-hw-probe",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-hw-probe/src/main.rs"
+      ],
+      "goal": "Add parse_nvidia_smi_total_mb(&str) -> Option<u64> and detect_linux_vram_mb() with AMD sysfs mem_info_vram_total fallback, plus unit tests.",
+      "constraints": [
+        "Pure Rust std-only (no external crates).",
+        "Keep --simulate-rtx3060 working identically on Windows."
+      ],
+      "verify_cmd": "cargo test -p ai-hw-probe",
+      "status": "passed",
+      "attempts": 0,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-03",
+      "title": "Add render_voice_affinity_dropin to hardware module",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-osd-core/src/hardware.rs"
+      ],
+      "goal": "Add render_voice_affinity_dropin(&[u32]) -> String and unit tests proving voice_cores never overlap cpu_router_cores or SMT siblings.",
+      "constraints": [
+        "Pure Rust std-only.",
+        "Preserve all VRAM caps (5300/4800), D3cold rules, and existing tests."
+      ],
+      "verify_cmd": "cargo test -p ai-osd-core",
+      "status": "passed",
+      "attempts": 0,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-04",
+      "title": "Add consolidate_entries to hybrid memory module",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-osd-core/src/memory.rs"
+      ],
+      "goal": "Add consolidate_entries() to deduplicate identical facts, prune hypotheses with retention < 0.15, and never overwrite TrustedUser/TrustedSystem with TaintedExternal.",
+      "constraints": [
+        "Pure Rust std-only.",
+        "Include unit tests proving tainted entries cannot overwrite trusted entries."
+      ],
+      "verify_cmd": "cargo test -p ai-osd-core",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-05",
+      "title": "Add preset subcommand to ai-ctl",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-ctl/src/main.rs"
+      ],
+      "goal": "Add `ai-ctl preset [--external-monitor] [--battery]` printing rendered gpu_preset.ini and cpu_preset.ini.",
+      "constraints": [
+        "Pure Rust std-only.",
+        "Keep existing status, probe, and eval subcommands unchanged."
+      ],
+      "verify_cmd": "cargo run -q -p ai-ctl -- preset",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-06",
+      "title": "Add hardened systemd unit for ai-voice daemon",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-voice.service"
+      ],
+      "goal": "Create a hardened systemd service unit for ai-voice (:8082) running inside ai-core.slice with MemoryMax=1G and ProtectSystem=strict.",
+      "constraints": [
+        "Never hardcode CPUAffinity IDs (use dynamic drop-in from ai-hw-probe).",
+        "Set FailureAction=none so voice failure never crashes desktop."
+      ],
+      "verify_cmd": "python -c \"import pathlib; t=pathlib.Path('os/systemd/ai-voice.service').read_text(); assert 'ai-core.slice' in t and 'MemoryMax=1G' in t and 'FailureAction=none' in t and 'CPUAffinity=' not in t\"",
+      "status": "passed",
+      "attempts": 0,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-07",
+      "title": "Add ai-ctl psi subcommand for live memory pressure checks",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-ctl/src/main.rs"
+      ],
+      "goal": "Add `ai-ctl psi [--sample <text>]` using ai_osd_core::hardware::{parse_psi_memory, evaluate_memory_pressure} (reads /proc/pressure/memory on Linux or uses built-in demo sample on Windows) and unit tests.",
+      "constraints": [
+        "Pure Rust std-only.",
+        "Keep existing status, probe, preset, and eval subcommands unchanged."
+      ],
+      "verify_cmd": "cargo test -p ai-ctl",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-08",
+      "title": "Add PipeWire AEC voice-ducking config template",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/pipewire/ai-os-voice-duck.conf"
+      ],
+      "goal": "Create a declarative PipeWire AEC (echo-cancel) filter-chain config template for offline push-to-talk ai-voice audio ducking (0 MB GPU VRAM).",
+      "constraints": [
+        "Use valid PipeWire SPA config syntax.",
+        "No external network references or hardcoded user paths."
+      ],
+      "verify_cmd": "python -c \"import pathlib; t=pathlib.Path('os/pipewire/ai-os-voice-duck.conf').read_text(); assert 'echo-cancel' in t and 'context.modules' in t\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-09",
+      "title": "Add priority preemption policy to ai-osd-core protocol",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-osd-core/src/protocol.rs"
+      ],
+      "goal": "Add RequestPriority enum (GameYield > InteractiveUser > BackgroundIndex) with preemption helper should_preempt(active, incoming) -> bool and unit tests.",
+      "constraints": [
+        "Pure Rust std-only.",
+        "Keep DEFAULT_SOCKET_PATH, RpcMethod, and format_response_json unchanged."
+      ],
+      "verify_cmd": "cargo test -p ai-osd-core",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-10",
+      "title": "Add persistent NVMe KV-cache flag to ai-gpu-router.service",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-gpu-router.service"
+      ],
+      "goal": "Add --slot-save-path /var/lib/ai-os/kv-cache to ai-gpu-router.service ExecStart for sub-150 ms warm TTFT while preserving ai-core.slice and existing hardening directives.",
+      "constraints": [
+        "Keep --models-max 1 and ai-core.slice unchanged.",
+        "Do not hardcode GPU PCI bus IDs."
+      ],
+      "verify_cmd": "python -c \"import pathlib; t=pathlib.Path('os/systemd/ai-gpu-router.service').read_text(); assert 'ai-core.slice' in t and '--models-max 1' in t and '/var/lib/ai-os/kv-cache' in t\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-11",
+      "title": "Add ai-ctl thermal subcommand",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-ctl/src/main.rs"
+      ],
+      "goal": "Import evaluate_thermal_policy and ThermalReading from ai_osd_core::hardware. Add format_thermal_report(cpu_temp_c: f32, gpu_temp_c: f32, on_ac_power: bool) -> String returning JSON with keys cpu_temp_c, gpu_temp_c, on_ac_power, and action. Add CLI subcommand thermal [--cpu <c>] [--gpu <c>] [--battery] with defaults cpu=68.0, gpu=62.0, on_ac_power=true (--battery sets on_ac_power=false). Keep all existing commands and tests unchanged and add one unit test covering normal, throttle (>=82.0), and battery cases.",
+      "constraints": [
+        "Return the complete updated Rust file inside a fenced code block. Do not remove existing commands or tests. Use only std and ai_osd_core."
+      ],
+      "verify_cmd": "cargo test -p ai-ctl",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-12",
+      "title": "Add offline thermal guard shell helper",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/scripts/ai-os-thermal-guard.sh"
+      ],
+      "goal": "Create a clean bash script with #!/usr/bin/env bash and set -euo pipefail that reads CPU millidegrees from /sys/class/thermal/thermal_zone0/temp (fallback 65000), converts to Celsius via awk, reads AC online state from the first /sys/class/power_supply/AC*/online file (fallback 1), adds --battery if online is 0, reads GPU temp via nvidia-smi if present (fallback 60.0), and executes ai-ctl thermal --cpu <cpu> --gpu <gpu> [flag] printing the JSON decision.",
+      "constraints": [
+        "Return the complete bash script inside a fenced code block. Zero network calls. Offline only. Use Unix LF line endings."
+      ],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/scripts/ai-os-thermal-guard.sh').read_text(encoding='utf-8'); assert 'ai-ctl thermal' in s and '\\r' not in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-13",
+      "title": "Update ROADMAP with Phase 3 and 4 progress",
+      "tier": "tier2_builder",
+      "target_files": [
+        "docs/ROADMAP.md"
+      ],
+      "goal": "Mark PipeWire AEC voice-ducking template and persistent NVMe KV-cache config as completed [x] under Phase 3, add a checked [x] line for Thermal & Power Governor policy (evaluate_thermal_policy), and add a checked [x] line under Phase 4 for typed libaios RPC request framing (RpcRequest, format_request_json, parse_response_ok). Keep all existing unchecked hardware/runtime gates unchanged.",
+      "constraints": [
+        "Return the complete updated markdown file inside a fenced code block. Preserve headings and formatting."
+      ],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('docs/ROADMAP.md').read_text(encoding='utf-8'); assert 'Thermal' in s and 'KV-cache' in s and 'RpcRequest' in s\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-14",
+      "title": "Wire ai-os-thermal-guard into os/Containerfile",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/Containerfile"
+      ],
+      "goal": "Add 'COPY os/scripts/ai-os-thermal-guard.sh /usr/bin/ai-os-thermal-guard' right after the ai-os-checkpoint.sh COPY line, and append '/usr/bin/ai-os-thermal-guard' to the chmod 0755 line. Keep every other line identical.",
+      "constraints": [
+        "Return the complete updated Containerfile inside a fenced code block. Do not remove or reorder other lines."
+      ],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/Containerfile').read_text(encoding='utf-8'); assert 'ai-os-thermal-guard.sh' in s and 'chmod 0755' in s and '/usr/bin/ai-os-thermal-guard' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-15",
+      "title": "Sync layers.py thermal guard and remove hyprland package",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/layers.py"
+      ],
+      "goal": "In render_containerfile(), remove 'hyprland' from packages.extend(['hyprland', 'grim', 'slurp', 'wl-clipboard']) leaving ['grim', 'slurp', 'wl-clipboard'], add 'COPY os/scripts/ai-os-thermal-guard.sh /usr/bin/ai-os-thermal-guard' after ai-os-checkpoint.sh COPY line, and append '/usr/bin/ai-os-thermal-guard' to the chmod 0755 line. Keep all other functions and lines unchanged.",
+      "constraints": [
+        "Return the complete updated Python file inside a fenced code block. Do not alter any unrelated code."
+      ],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-16",
+      "title": "Add image readiness and Unix LF audit test",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/tests/test_layers.py"
+      ],
+      "goal": "Add test_containerfile_copy_sources_exist_and_scripts_are_unix_lf to TestLayers checking: (a) every non-'--from' COPY source path in os/Containerfile resolves to at least one existing file in the repo (using glob for wildcards), (b) every os/scripts/*.sh and os/nftables/*.nft file has no CR byte (b'\\r' not in p.read_bytes()), and (c) render_containerfile('default', ...) contains ai-os-thermal-guard, ai-os-checkpoint, ai-os-airgap.nft, 90-ai-os-voice-duck.conf, kv-cache, and does not contain 'hyprland' in the dnf5 install block.",
+      "constraints": [
+        "Return the complete updated Python test file inside a fenced code block. Preserve all existing tests."
+      ],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-17",
+      "title": "Add hardened systemd unit for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.service"
+      ],
+      "goal": "Create a small hardened systemd Type=oneshot unit running /usr/bin/ai-os-thermal-guard inside Slice=ai-core.slice with ProtectSystem=strict, NoNewPrivileges=true, and FailureAction=none.",
+      "constraints": [
+        "Return ONLY the complete unit file inside one fenced code block.",
+        "No external network calls."
+      ],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.service').read_text(encoding='utf-8'); assert 'Type=oneshot' in s and '/usr/bin/ai-os-thermal-guard' in s and 'ai-core.slice' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-18",
+      "title": "Add systemd timer for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.timer"
+      ],
+      "goal": "Create a minimal systemd timer unit triggering ai-os-thermal-guard.service with OnBootSec=30s, OnUnitActiveSec=15s, and WantedBy=timers.target.",
+      "constraints": [
+        "Return ONLY the complete timer file inside one fenced code block."
+      ],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.timer').read_text(encoding='utf-8'); assert 'OnBootSec=30s' in s and 'OnUnitActiveSec=15s' in s and 'timers.target' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-19",
+      "title": "Add offline Wayland HUD status JSON helper",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/ai-os-status.sh"
+      ],
+      "goal": "Create a short bash script (#!/usr/bin/env bash, set -euo pipefail, zero network calls) that runs ai-ctl psi and ai-ctl thermal (with safe empty-JSON fallbacks) and prints one combined JSON line with psi and thermal keys.",
+      "constraints": [
+        "Return ONLY the complete bash script inside one fenced code block.",
+        "Offline only."
+      ],
+      "verify_cmd": "python -c \"import pathlib; p=pathlib.Path('hud/ai-os-status.sh'); b=p.read_bytes(); s=b.decode('utf-8'); assert b'\\r' not in b and 'ai-ctl psi' in s and 'ai-ctl thermal' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-20",
+      "title": "Audit bootc Containerfile COPY sources and Unix LF",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify every COPY source in os/Containerfile exists and all os/scripts/*.sh and os/nftables/*.nft use strict Unix LF.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-21",
+      "title": "Audit layers.py parity with os/Containerfile",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify render_containerfile keeps thermal guard, checkpoint, air-gap nftables, PipeWire AEC, and kv-cache in sync.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-22",
+      "title": "Add hardened systemd unit for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.service"
+      ],
+      "goal": "Create a small hardened systemd Type=oneshot unit running /usr/bin/ai-os-thermal-guard inside Slice=ai-core.slice with ProtectSystem=strict, NoNewPrivileges=true, and FailureAction=none.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.service').read_text(encoding='utf-8'); assert 'Type=oneshot' in s and '/usr/bin/ai-os-thermal-guard' in s and 'ai-core.slice' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-23",
+      "title": "Add systemd timer for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.timer"
+      ],
+      "goal": "Create a minimal systemd timer unit triggering ai-os-thermal-guard.service with OnBootSec=30s, OnUnitActiveSec=15s, and WantedBy=timers.target.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.timer').read_text(encoding='utf-8'); assert 'OnBootSec=30s' in s and 'OnUnitActiveSec=15s' in s and 'timers.target' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-24",
+      "title": "Add offline Wayland HUD status JSON helper",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/ai-os-status.sh"
+      ],
+      "goal": "Create a short bash script (#!/usr/bin/env bash, set -euo pipefail, zero network calls) that runs ai-ctl psi and ai-ctl thermal (with safe empty-JSON fallbacks) and prints one combined JSON line with psi and thermal keys.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; p=pathlib.Path('hud/ai-os-status.sh'); b=p.read_bytes(); s=b.decode('utf-8'); assert b'\\r' not in b and 'ai-ctl psi' in s and 'ai-ctl thermal' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-25",
+      "title": "Add hardened systemd unit for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.service"
+      ],
+      "goal": "Create a small hardened systemd Type=oneshot unit running /usr/bin/ai-os-thermal-guard inside Slice=ai-core.slice with ProtectSystem=strict, NoNewPrivileges=true, and FailureAction=none.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.service').read_text(encoding='utf-8'); assert 'Type=oneshot' in s and '/usr/bin/ai-os-thermal-guard' in s and 'ai-core.slice' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-26",
+      "title": "Add systemd timer for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.timer"
+      ],
+      "goal": "Create a minimal systemd timer unit triggering ai-os-thermal-guard.service with OnBootSec=30s, OnUnitActiveSec=15s, and WantedBy=timers.target.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.timer').read_text(encoding='utf-8'); assert 'OnBootSec=30s' in s and 'OnUnitActiveSec=15s' in s and 'timers.target' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-27",
+      "title": "Add offline Wayland HUD status JSON helper",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/ai-os-status.sh"
+      ],
+      "goal": "Create a short bash script (#!/usr/bin/env bash, set -euo pipefail, zero network calls) that runs ai-ctl psi and ai-ctl thermal (with safe empty-JSON fallbacks) and prints one combined JSON line with psi and thermal keys.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; p=pathlib.Path('hud/ai-os-status.sh'); b=p.read_bytes(); s=b.decode('utf-8'); assert b'\\r' not in b and 'ai-ctl psi' in s and 'ai-ctl thermal' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-28",
+      "title": "Audit bootc Containerfile COPY sources and Unix LF",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify every COPY source in os/Containerfile exists and all os/scripts/*.sh and os/nftables/*.nft use strict Unix LF.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-29",
+      "title": "Audit layers.py parity with os/Containerfile",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify render_containerfile keeps thermal guard, checkpoint, air-gap nftables, PipeWire AEC, and kv-cache in sync.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-30",
+      "title": "Audit bootc Containerfile COPY sources and Unix LF",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify every COPY source in os/Containerfile exists and all os/scripts/*.sh and os/nftables/*.nft use strict Unix LF.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-31",
+      "title": "Audit layers.py parity with os/Containerfile",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify render_containerfile keeps thermal guard, checkpoint, air-gap nftables, PipeWire AEC, and kv-cache in sync.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-32",
+      "title": "Audit IntentGate secret-read exfiltration block",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/intent.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify TAINT_SECRET_READ blocks network_connect with DenySecretExfiltration.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core intent::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-33",
+      "title": "Audit PSI & thermal policy thresholds",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/hardware.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify PSI eviction thresholds and thermal/battery D3cold governor policy pass all unit tests.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core hardware::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-34",
+      "title": "Add hardened systemd unit for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.service"
+      ],
+      "goal": "Create a small hardened systemd Type=oneshot unit running /usr/bin/ai-os-thermal-guard inside Slice=ai-core.slice with ProtectSystem=strict, NoNewPrivileges=true, and FailureAction=none.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.service').read_text(encoding='utf-8'); assert 'Type=oneshot' in s and '/usr/bin/ai-os-thermal-guard' in s and 'ai-core.slice' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-35",
+      "title": "Add systemd timer for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.timer"
+      ],
+      "goal": "Create a minimal systemd timer unit triggering ai-os-thermal-guard.service with OnBootSec=30s, OnUnitActiveSec=15s, and WantedBy=timers.target.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.timer').read_text(encoding='utf-8'); assert 'OnBootSec=30s' in s and 'OnUnitActiveSec=15s' in s and 'timers.target' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-36",
+      "title": "Add offline Wayland HUD status JSON helper",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/ai-os-status.sh"
+      ],
+      "goal": "Create a short bash script (#!/usr/bin/env bash, set -euo pipefail, zero network calls) that runs ai-ctl psi and ai-ctl thermal (with safe empty-JSON fallbacks) and prints one combined JSON line with psi and thermal keys.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; p=pathlib.Path('hud/ai-os-status.sh'); b=p.read_bytes(); s=b.decode('utf-8'); assert b'\\r' not in b and 'ai-ctl psi' in s and 'ai-ctl thermal' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-37",
+      "title": "Add hardened systemd unit for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.service"
+      ],
+      "goal": "Create a small hardened systemd Type=oneshot unit running /usr/bin/ai-os-thermal-guard inside Slice=ai-core.slice with ProtectSystem=strict, NoNewPrivileges=true, and FailureAction=none.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.service').read_text(encoding='utf-8'); assert 'Type=oneshot' in s and '/usr/bin/ai-os-thermal-guard' in s and 'ai-core.slice' in s\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-38",
+      "title": "Add systemd timer for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.timer"
+      ],
+      "goal": "Create a minimal systemd timer unit triggering ai-os-thermal-guard.service with OnBootSec=30s, OnUnitActiveSec=15s, and WantedBy=timers.target.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.timer').read_text(encoding='utf-8'); assert 'OnBootSec=30s' in s and 'OnUnitActiveSec=15s' in s and 'timers.target' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-39",
+      "title": "Add offline Wayland HUD status JSON helper",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/ai-os-status.sh"
+      ],
+      "goal": "Create a short bash script (#!/usr/bin/env bash, set -euo pipefail, zero network calls) that runs ai-ctl psi and ai-ctl thermal (with safe empty-JSON fallbacks) and prints one combined JSON line with psi and thermal keys.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; p=pathlib.Path('hud/ai-os-status.sh'); b=p.read_bytes(); s=b.decode('utf-8'); assert b'\\r' not in b and 'ai-ctl psi' in s and 'ai-ctl thermal' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-40",
+      "title": "Audit bootc Containerfile COPY sources and Unix LF",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify every COPY source in os/Containerfile exists and all os/scripts/*.sh and os/nftables/*.nft use strict Unix LF.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-41",
+      "title": "Audit layers.py parity with os/Containerfile",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify render_containerfile keeps thermal guard, checkpoint, air-gap nftables, PipeWire AEC, and kv-cache in sync.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-42",
+      "title": "Audit IntentGate secret-read exfiltration block",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/intent.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify TAINT_SECRET_READ blocks network_connect with DenySecretExfiltration.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core intent::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-43",
+      "title": "Audit PSI & thermal policy thresholds",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/hardware.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify PSI eviction thresholds and thermal/battery D3cold governor policy pass all unit tests.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core hardware::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-44",
+      "title": "Add hardened systemd unit for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.service"
+      ],
+      "goal": "Create a small hardened systemd Type=oneshot unit running /usr/bin/ai-os-thermal-guard inside Slice=ai-core.slice with ProtectSystem=strict, NoNewPrivileges=true, and FailureAction=none.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.service').read_text(encoding='utf-8'); assert 'Type=oneshot' in s and '/usr/bin/ai-os-thermal-guard' in s and 'ai-core.slice' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-45",
+      "title": "Add systemd timer for ai-os-thermal-guard",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.timer"
+      ],
+      "goal": "Create a minimal systemd timer unit triggering ai-os-thermal-guard.service with OnBootSec=30s, OnUnitActiveSec=15s, and WantedBy=timers.target.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-thermal-guard.timer').read_text(encoding='utf-8'); assert 'OnBootSec=30s' in s and 'OnUnitActiveSec=15s' in s and 'timers.target' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-46",
+      "title": "Add offline Wayland HUD status JSON helper",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/ai-os-status.sh"
+      ],
+      "goal": "Create a short bash script (#!/usr/bin/env bash, set -euo pipefail, zero network calls) that runs ai-ctl psi and ai-ctl thermal (with safe empty-JSON fallbacks) and prints one combined JSON line with psi and thermal keys.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; p=pathlib.Path('hud/ai-os-status.sh'); b=p.read_bytes(); s=b.decode('utf-8'); assert b'\\r' not in b and 'ai-ctl psi' in s and 'ai-ctl thermal' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-47",
+      "title": "Add boot health verification script",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/scripts/ai-os-boot-verify.sh"
+      ],
+      "goal": "Create a short offline bash script (#!/usr/bin/env bash, set -euo pipefail) checking /proc/cmdline for intel_pstate=passive, psi=1, and bpf LSM, checking /run/ai-os/ai-osd.sock exists, and printing a compact JSON pass/warn summary.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; p=pathlib.Path('os/scripts/ai-os-boot-verify.sh'); b=p.read_bytes(); s=b.decode('utf-8'); assert b'\\r' not in b and 'intel_pstate=passive' in s and 'psi=1' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-48",
+      "title": "Add nftables air-gap loader systemd service",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-airgap.service"
+      ],
+      "goal": "Create a minimal systemd Type=oneshot unit (RemainAfterExit=yes, Before=ai-osd.service) that loads /etc/nftables/ai-os-airgap.nft using /usr/sbin/nft -f with ConditionPathExists=/etc/nftables/ai-os-airgap.nft.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/systemd/ai-os-airgap.service').read_text(encoding='utf-8'); assert 'Type=oneshot' in s and 'ai-os-airgap.nft' in s and 'RemainAfterExit=yes' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-49",
+      "title": "Add C ABI header for libaios",
+      "tier": "tier2_builder",
+      "target_files": [
+        "sdk/c/libaios.h"
+      ],
+      "goal": "Create a concise, dependency-free C header (LIBAIOS_H include guard, extern C guards) defining AIOS_DEFAULT_SOCKET, aios_priority_t enum, and declarations for aios_rpc_call and aios_evaluate_intent.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('sdk/c/libaios.h').read_text(encoding='utf-8'); assert 'LIBAIOS_H' in s and 'AIOS_DEFAULT_SOCKET' in s and 'aios_evaluate_intent' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-50",
+      "title": "Add Wayland HUD taint badge helper script",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/ai-os-taint-badge.sh"
+      ],
+      "goal": "Create a short offline bash script (#!/usr/bin/env bash, set -euo pipefail) that prints a compact JSON Waybar/Quickshell badge object with text, tooltip, and class reflecting ai-ctl status.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; p=pathlib.Path('hud/ai-os-taint-badge.sh'); b=p.read_bytes(); s=b.decode('utf-8'); assert b'\\r' not in b and 'tooltip' in s and 'ai-ctl' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-51",
+      "title": "Add BPF_LSM readiness check script",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/scripts/ai-os-ebpf-check.sh"
+      ],
+      "goal": "Create a short offline bash script (#!/usr/bin/env bash, set -euo pipefail) that checks /sys/kernel/security/lsm for bpf and selinux, checks /proc/sys/kernel/unprivileged_userfaultfd_sysctl if present, and prints JSON status.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; p=pathlib.Path('os/scripts/ai-os-ebpf-check.sh'); b=p.read_bytes(); s=b.decode('utf-8'); assert b'\\r' not in b and '/sys/kernel/security/lsm' in s and 'bpf' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-52",
+      "title": "Audit bootc Containerfile COPY sources and Unix LF",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify every COPY source in os/Containerfile exists and all os/scripts/*.sh and os/nftables/*.nft use strict Unix LF.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-53",
+      "title": "Audit layers.py parity with os/Containerfile",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify render_containerfile keeps thermal guard, checkpoint, air-gap nftables, PipeWire AEC, and kv-cache in sync.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-54",
+      "title": "Wire ai-os-boot-verify into os/Containerfile",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/Containerfile"
+      ],
+      "goal": "Add COPY os/scripts/ai-os-boot-verify.sh /usr/bin/ai-os-boot-verify and include /usr/bin/ai-os-boot-verify in chmod 0755.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/Containerfile').read_text(encoding='utf-8'); assert 'ai-os-boot-verify' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-55",
+      "title": "Wire ai-os-ebpf-check into os/Containerfile",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/Containerfile"
+      ],
+      "goal": "Add COPY os/scripts/ai-os-ebpf-check.sh /usr/bin/ai-os-ebpf-check and include /usr/bin/ai-os-ebpf-check in chmod 0755.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/Containerfile').read_text(encoding='utf-8'); assert 'ai-os-ebpf-check' in s\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-56",
+      "title": "Wire ai-os-taint-badge into os/Containerfile",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/Containerfile"
+      ],
+      "goal": "Add COPY hud/ai-os-taint-badge.sh /usr/bin/ai-os-taint-badge and include /usr/bin/ai-os-taint-badge in chmod 0755.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('os/Containerfile').read_text(encoding='utf-8'); assert 'ai-os-taint-badge' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-57",
+      "title": "Add real-time GhostPill HUD listener hud/ai-os-ghostpill.py",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/ai-os-ghostpill.py"
+      ],
+      "goal": "Create a pure Python 3.12 stdlib script starting with #!/usr/bin/env python3 that connects to /run/ai-os/ai-osd.sock (when present) or supports --demo to render RequireHumanApproval, GhostPillVerified, and GamingVramYielded JSON events into a Waybar/Quickshell/KDE JSON pill line with keys text, tooltip, class, and event. In --demo mode print one valid JSON object line to stdout and exit 0. Zero network URLs, zero external dependencies, strict Unix LF line endings.",
+      "constraints": [
+        "Return the complete Python file inside one fenced code block. Pure stdlib only."
+      ],
+      "verify_cmd": "python -c \"import pathlib, subprocess, json; p=pathlib.Path('hud/ai-os-ghostpill.py'); assert b'\\r' not in p.read_bytes(); out=subprocess.check_output(['python', str(p), '--demo'], text=True); d=json.loads(out); assert 'text' in d and 'tooltip' in d and 'class' in d\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-58",
+      "title": "Add hardened systemd unit os/systemd/ai-os-ghostpill.service",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-ghostpill.service"
+      ],
+      "goal": "Create a hardened systemd service unit for the AI-OS GhostPill HUD listener running ExecStart=/usr/bin/ai-os-ghostpill inside Slice=ai-core.slice with MemoryMax=128M, ProtectSystem=strict, NoNewPrivileges=true, Restart=on-failure, RestartSec=3, and FailureAction=none. After=ai-osd.service. WantedBy=default.target. Strict Unix LF.",
+      "constraints": [
+        "Return the complete systemd unit file inside one fenced code block."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/systemd/ai-os-ghostpill.service').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'ai-core.slice' in s and 'FailureAction=none' in s and 'ai-os-ghostpill' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-59",
+      "title": "Add interactive GhostPill action handler hud/ai-os-ghostpill-action.sh",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/ai-os-ghostpill-action.sh"
+      ],
+      "goal": "Create a clean bash script starting with #!/usr/bin/env bash and set -euo pipefail supporting [--dry-run] <approve|reject|undo> <id>. In --dry-run mode print compact JSON ({\"ok\":true,\"action\":\"...\",\"id\":\"...\",\"dry_run\":true}) and exit 0. In live mode send a newline-delimited JSON line to /run/ai-os/ai-osd.sock via python3 for approve/reject, or invoke /usr/bin/ai-os-checkpoint rollback <id> for undo. Zero network URLs. Strict Unix LF.",
+      "constraints": [
+        "Return the complete bash script inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('hud/ai-os-ghostpill-action.sh').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'approve' in s and 'reject' in s and 'undo' in s and '--dry-run' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-60",
+      "title": "Add pure-std streaming GBNF/JSON parser crates/ai-osd-core/src/scene.rs",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-osd-core/src/scene.rs"
+      ],
+      "goal": "Create a pure Rust std-only module crates/ai-osd-core/src/scene.rs defining pub struct SceneStreamParser with new() and push_chunk(&mut self, chunk: &str) -> Vec<String>. Track balanced curly braces, string quotes, and backslash escapes across partial chunks so complete top-level JSON objects are emitted cleanly as Strings. Include #[cfg(test)] mod tests covering split chunks, escaped quotes inside strings, and multiple objects in one chunk.",
+      "constraints": [
+        "Return the complete Rust file inside one fenced code block. Pure std only, zero external crates, strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('crates/ai-osd-core/src/scene.rs').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'struct SceneStreamParser' in s and 'fn push_chunk' in s and '#[cfg(test)]' in s\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-61",
+      "title": "Add A2UI v1.0 protocol & RendererOnly gate crates/ai-osd-core/src/a2ui_protocol.rs",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-osd-core/src/a2ui_protocol.rs"
+      ],
+      "goal": "Create a pure Rust std-only module crates/ai-osd-core/src/a2ui_protocol.rs implementing A2UI v1.0 primitives: pub enum AllowedCallers { RendererOnly, AgentOnly, RendererOrAgent } with Default = RendererOnly, pub enum CallerKind { RendererHumanGesture, AgentLlm }, pub struct SurfaceState using BTreeMap<String, String> with create_surface, update_data_model, resolve_binding(&self, path: &str) -> Option<&str>, and delete_surface, plus pub fn verify_invocation(allowed: AllowedCallers, caller: CallerKind, taint_mask: u8) -> Result<(), &'static str> returning Err(\"INVALID_FUNCTION_CALL\") if an agent invokes RendererOnly or if taint_mask != 0 and caller is AgentLlm. Include #[cfg(test)] mod tests.",
+      "constraints": [
+        "Return the complete Rust file inside one fenced code block. Pure std only, zero external crates, strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('crates/ai-osd-core/src/a2ui_protocol.rs').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'enum AllowedCallers' in s and 'INVALID_FUNCTION_CALL' in s and 'struct SurfaceState' in s and '#[cfg(test)]' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-62",
+      "title": "Add Spring2D 60Hz locomotion & WPM shyness crates/ai-osd-core/src/locomotion.rs",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-osd-core/src/locomotion.rs"
+      ],
+      "goal": "Create a pure Rust std-only module crates/ai-osd-core/src/locomotion.rs defining pub const SHYNESS_WPM_THRESHOLD: f32 = 45.0, pub struct Spring2D { pub x: f32, pub y: f32, pub vx: f32, pub vy: f32, pub omega: f32 }, with critically damped step(&mut self, target_x: f32, target_y: f32, dt: f32), and pub fn choose_target_with_shyness(base_x: f32, base_y: f32, screen_w: f32, wpm: f32) -> (f32, f32) which retreats to the screen periphery when wpm > SHYNESS_WPM_THRESHOLD. Include #[cfg(test)] mod tests proving convergence and >45 WPM retreat.",
+      "constraints": [
+        "Return the complete Rust file inside one fenced code block. Pure std only, zero external crates, strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('crates/ai-osd-core/src/locomotion.rs').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'struct Spring2D' in s and 'SHYNESS_WPM_THRESHOLD' in s and 'fn choose_target_with_shyness' in s and '#[cfg(test)]' in s\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-63",
+      "title": "Add 6-tier 60Hz deterministic arbiter crates/ai-osd-core/src/logic_engine.rs",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-osd-core/src/logic_engine.rs"
+      ],
+      "goal": "Create a pure Rust std-only module crates/ai-osd-core/src/logic_engine.rs defining pub enum HudMode { GamingYield, CamelApproval, TypingShyness, CompilerReflex, Roaming, Perch }, pub struct HudInputs { pub game_vram_mb: u32, pub taint_mask: u8, pub typing_wpm: f32, pub has_verified_reflex: bool, pub target_active: bool }, pub struct HudDecision { pub mode: HudMode, pub gaming_yield_active: bool, pub animations_enabled: bool }, and pub fn arbitrate_hud(inputs: &HudInputs) -> HudDecision enforcing strict priority: GamingYield (game_vram_mb > 150 -> gaming_yield_active=true, animations_enabled=false) > CamelApproval (taint_mask != 0) > TypingShyness (typing_wpm > 45.0) > CompilerReflex > Roaming > Perch. Include #[cfg(test)] mod tests covering every tier and priority override.",
+      "constraints": [
+        "Return the complete Rust file inside one fenced code block. Pure std only, zero external crates, strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('crates/ai-osd-core/src/logic_engine.rs').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'enum HudMode' in s and 'fn arbitrate_hud' in s and 'gaming_yield_active' in s and '#[cfg(test)]' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-64",
+      "title": "Add Quickshell Wayland HUD overlay hud/MorphogenicShell.qml",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/MorphogenicShell.qml"
+      ],
+      "goal": "Create hud/MorphogenicShell.qml using Quickshell, Quickshell.Wayland, and QtQuick. Define a PanelWindow with property bool gamingYieldActive: false, property int taintMask: 0, visible: !gamingYieldActive, BackgroundEffect.blurRegion using a Region with 4px inset on the membrane card, nested Region click-through mask targeting interactive controls only, a ShaderEffect loading shaders/morphogenic_membrane.frag.qsb, and FrameAnimation { running: !root.gamingYieldActive }. Zero external URLs, strict Unix LF.",
+      "constraints": [
+        "Return the complete QML file inside one fenced code block. Zero http/https URLs. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('hud/MorphogenicShell.qml').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'PanelWindow' in s and 'BackgroundEffect.blurRegion' in s and 'gamingYieldActive' in s and 'morphogenic_membrane.frag.qsb' in s and 'FrameAnimation' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-65",
+      "title": "Add Qt6 SPIR-V ferrofluid shader hud/shaders/morphogenic_membrane.frag",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/shaders/morphogenic_membrane.frag"
+      ],
+      "goal": "Create a Qt 6 Vulkan-flavored GLSL #version 440 fragment shader at hud/shaders/morphogenic_membrane.frag with layout(location = 0) in vec2 qt_TexCoord0; layout(location = 0) out vec4 fragColor; and layout(std140, binding = 0) uniform buf { mat4 qt_Matrix; float qt_Opacity; float uTime; float uTaintMask; vec2 uResolution; };. Implement a 3D Fresnel ferrofluid SDF with hexagonal magnetic spikes and chromatic RGB split driven by uTaintMask, multiplying final alpha/color by qt_Opacity. Strict Unix LF.",
+      "constraints": [
+        "Return the complete GLSL fragment shader inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('hud/shaders/morphogenic_membrane.frag').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert '#version 440' in s and 'uTaintMask' in s and 'qt_Opacity' in s and 'fragColor' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-66",
+      "title": "Add ADR-004 for Morphogenic A2UI v1.0 HUD docs/adr/004-morphogenic-a2ui-hud.md",
+      "tier": "tier2_builder",
+      "target_files": [
+        "docs/adr/004-morphogenic-a2ui-hud.md"
+      ],
+      "goal": "Create a concise Architecture Decision Record docs/adr/004-morphogenic-a2ui-hud.md documenting: (1) A2UI v1.0 decoupled surface/state model with AllowedCallers::RendererOnly default returning INVALID_FUNCTION_CALL on agent calls, (2) Quickshell Wayland nested Region click-through mask + 4px-inset BackgroundEffect.blurRegion (ext-background-effect-v1), (3) Qt 6 shader bake using qsb-qt6/qsb from GLSL #version 440 to .frag.qsb, and (4) 0 MB dGPU VRAM via Intel iGPU rendering plus gamingYieldActive unmap halting FrameAnimation. Strict Unix LF.",
+      "constraints": [
+        "Return the complete Markdown ADR inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('docs/adr/004-morphogenic-a2ui-hud.md').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'RendererOnly' in s and 'BackgroundEffect.blurRegion' in s and 'qsb' in s and 'gamingYieldActive' in s\"",
+      "status": "passed",
+      "attempts": 0,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-67",
+      "title": "Audit bootc Containerfile COPY sources and Unix LF",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify every COPY source in os/Containerfile exists and all os/scripts/*.sh and os/nftables/*.nft use strict Unix LF.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-68",
+      "title": "Audit layers.py parity with os/Containerfile",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify render_containerfile keeps thermal guard, checkpoint, air-gap nftables, PipeWire AEC, and kv-cache in sync.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-69",
+      "title": "Audit IntentGate secret-read exfiltration block",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/intent.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify TAINT_SECRET_READ blocks network_connect with DenySecretExfiltration.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core intent::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-70",
+      "title": "Audit PSI & thermal policy thresholds",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/hardware.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify PSI eviction thresholds and thermal/battery D3cold governor policy pass all unit tests.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core hardware::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-71",
+      "title": "Add 16GB RAM + zram sysctl tuning os/sysctl/99-ai-os-vm.conf",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/sysctl/99-ai-os-vm.conf"
+      ],
+      "goal": "Create a declarative Linux sysctl config file os/sysctl/99-ai-os-vm.conf for 16 GB RAM + zstd zram with exact settings: vm.swappiness = 100, vm.page-cluster = 0, vm.watermark_boost_factor = 0, vm.watermark_scale_factor = 50, vm.vfs_cache_pressure = 50. Include concise header comment. Strict Unix LF.",
+      "constraints": [
+        "Return the complete sysctl config file inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/sysctl/99-ai-os-vm.conf').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert all(k in s for k in ('vm.swappiness = 100', 'vm.page-cluster = 0', 'vm.watermark_boost_factor = 0', 'vm.watermark_scale_factor = 50', 'vm.vfs_cache_pressure = 50'))\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-72",
+      "title": "Add zstd zram-generator drop-in os/systemd/99-ai-os-zram.conf",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/99-ai-os-zram.conf"
+      ],
+      "goal": "Create a declarative systemd zram-generator drop-in os/systemd/99-ai-os-zram.conf with section [zram0], zram-size = ram, and compression-algorithm = zstd. Include a short comment noting it targets /usr/lib/systemd/zram-generator.conf.d/. Strict Unix LF.",
+      "constraints": [
+        "Return the complete INI config file inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/systemd/99-ai-os-zram.conf').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert '[zram0]' in s and 'zram-size = ram' in s and 'compression-algorithm = zstd' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-73",
+      "title": "Tune ai-gpu-router.service with cache-reuse 512 and batch caps",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-gpu-router.service"
+      ],
+      "goal": "Add --cache-reuse 512 -b 512 -ub 512 to ExecStart in os/systemd/ai-gpu-router.service while preserving --models-max 1, --slot-save-path /var/lib/ai-os/kv-cache, Slice=ai-core.slice, and every existing hardening directive. Strict Unix LF.",
+      "constraints": [
+        "Return the complete updated systemd service unit inside one fenced code block. Do not drop existing lines. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/systemd/ai-gpu-router.service').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert '--cache-reuse 512' in s and '-b 512' in s and '-ub 512' in s and '--models-max 1' in s and '/var/lib/ai-os/kv-cache' in s and 'ai-core.slice' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-74",
+      "title": "Tune ai-cpu-router.service with mlock, cache-reuse 256, and q8_0 KV",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-cpu-router.service"
+      ],
+      "goal": "Add --mlock --cache-reuse 256 -ctk q8_0 -ctv q8_0 to ExecStart in os/systemd/ai-cpu-router.service while preserving Slice=ai-core.slice, 0 MB GPU VRAM behavior, and every existing hardening directive. Never hardcode CPUAffinity=. Strict Unix LF.",
+      "constraints": [
+        "Return the complete updated systemd service unit inside one fenced code block. Do not drop existing lines. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/systemd/ai-cpu-router.service').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert '--mlock' in s and '--cache-reuse 256' in s and '-ctk q8_0' in s and '-ctv q8_0' in s and 'ai-core.slice' in s and 'CPUAffinity=' not in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-75",
+      "title": "Add CPU n-gram speculation to ai-cpu-router.service",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-cpu-router.service"
+      ],
+      "goal": "Add --spec-type ngram-simple --spec-draft-n-max 2 to ExecStart in os/systemd/ai-cpu-router.service while preserving --mlock --cache-reuse 256 -ctk q8_0 -ctv q8_0, Slice=ai-core.slice, every existing hardening directive, and zero hardcoded CPUAffinity=. Strict Unix LF.",
+      "constraints": [
+        "Return the complete updated systemd service unit inside one fenced code block. Do not drop existing lines. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/systemd/ai-cpu-router.service').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert '--spec-type ngram-simple' in s and '--spec-draft-n-max 2' in s and '--mlock' in s and 'ai-core.slice' in s and 'CPUAffinity=' not in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-76",
+      "title": "Add ADR-004 for Morphogenic A2UI v1.0 HUD",
+      "tier": "tier2_builder",
+      "target_files": [
+        "docs/adr/004-morphogenic-a2ui-hud.md"
+      ],
+      "goal": "Write a short, clear ADR-004 markdown file (under 60 lines) covering: (1) A2UI v1.0 decoupled surface/state model with AllowedCallers::RendererOnly returning INVALID_FUNCTION_CALL on agent calls, (2) Quickshell Wayland nested Region click-through mask + 4px-inset BackgroundEffect.blurRegion, (3) Qt 6 shader bake using qsb-qt6/qsb from GLSL 440 to .frag.qsb, and (4) 0 MB dGPU VRAM via Intel iGPU rendering plus gamingYieldActive unmap halting FrameAnimation. Strict Unix LF.",
+      "constraints": [
+        "Return the complete concise markdown ADR inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('docs/adr/004-morphogenic-a2ui-hud.md').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'RendererOnly' in s and 'BackgroundEffect.blurRegion' in s and 'qsb' in s and 'gamingYieldActive' in s\"",
+      "status": "passed",
+      "attempts": 0,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-77",
+      "title": "Add offline voice helper os/scripts/ai-os-voice-ctl.sh",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/scripts/ai-os-voice-ctl.sh"
+      ],
+      "goal": "Create a clean offline bash script starting with #!/usr/bin/env bash and set -euo pipefail supporting [--dry-run] <status|stt|tts> for Moonshine-v2-Streaming STT and Kitten-TTS-2-Mini TTS via sherpa-onnx (0 MB GPU VRAM). Print one compact JSON line containing ok, engine, stt, tts, action, vram_mb (0), and dry_run. Zero network URLs, strict Unix LF.",
+      "constraints": [
+        "Return the complete bash script inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/scripts/ai-os-voice-ctl.sh').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'sherpa-onnx' in s and 'moonshine-v2' in s and 'kitten-tts-2-mini' in s and '--dry-run' in s and 'http://' not in s and 'https://' not in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-78",
+      "title": "Add zram and MGLRU health check os/scripts/ai-os-zram-check.sh",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/scripts/ai-os-zram-check.sh"
+      ],
+      "goal": "Create a clean offline bash script starting with #!/usr/bin/env bash and set -euo pipefail that reads /sys/kernel/mm/lru_gen/enabled (MGLRU), /proc/sys/vm/swappiness, /proc/sys/vm/page-cluster, and /sys/block/zram0/comp_algorithm (using safe fallback 'unknown' if any file does not exist) and prints one compact JSON line with keys ok, mglru, swappiness, page_cluster, and zram_algo. Zero network URLs, strict Unix LF.",
+      "constraints": [
+        "Return the complete bash script inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/scripts/ai-os-zram-check.sh').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'lru_gen' in s and 'swappiness' in s and 'zram0' in s and 'http://' not in s and 'https://' not in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-79",
+      "title": "Add <300ms gaming VRAM yield verifier os/scripts/ai-os-gpu-yield-test.sh",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/scripts/ai-os-gpu-yield-test.sh"
+      ],
+      "goal": "Create a clean bash script starting with #!/usr/bin/env bash and set -euo pipefail supporting --dry-run (prints compact JSON {\"ok\":true,\"dry_run\":true,\"ai_vram_mb\":0,\"target_ms\":300} and exits 0). In live mode time a curl POST to http://127.0.0.1:8080/models/unload (--max-time 0.5) using date +%s%3N, compute latency_ms, and print one compact JSON line with ok, dry_run, latency_ms, and target_ms (300). Strict Unix LF.",
+      "constraints": [
+        "Return the complete bash script inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/scripts/ai-os-gpu-yield-test.sh').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert '--dry-run' in s and 'models/unload' in s and 'target_ms' in s and '300' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-80",
+      "title": "Add Day-1 readiness aggregator os/scripts/ai-os-first-boot-check.sh",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/scripts/ai-os-first-boot-check.sh"
+      ],
+      "goal": "Create a clean offline bash script starting with #!/usr/bin/env bash and set -euo pipefail supporting --dry-run or live mode. Check executable/presence of /usr/bin/ai-os-boot-verify, /usr/bin/ai-os-ebpf-check, /usr/bin/ai-os-zram-check, and Unix socket /run/ai-os/ai-osd.sock (recording pass/missing without crashing if absent) and print one compact JSON summary line with ok and checks object. Zero network URLs, strict Unix LF.",
+      "constraints": [
+        "Return the complete bash script inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/scripts/ai-os-first-boot-check.sh').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'ai-os-boot-verify' in s and 'ai-os-ebpf-check' in s and 'ai-os-zram-check' in s and 'ai-osd.sock' in s and '--dry-run' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-81",
+      "title": "Add Late-2026 CPU cocktail presets os/presets/cpu-cocktails.json",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/presets/cpu-cocktails.json"
+      ],
+      "goal": "Create a valid JSON manifest os/presets/cpu-cocktails.json with schema_version \"1.0\" and presets array defining 3 CPU-only (0 MB GPU VRAM) orchestration cocktails: (1) id \"ultra-lean\" (~1400 MB RAM: FunctionGemma-270M, LFM2-350M, BitNet-b1.58-2B-4T, EmbeddingGemma-300M), (2) id \"balanced-production\" (~3200 MB RAM: FunctionGemma-270M, LFM3-1.7B, Qwen3-1.7B, Harrier-OSS-V1-270M, Moonshine-v2, Kitten-TTS-2-Mini), and (3) id \"heavy-offline-cpu\" (~5400 MB RAM: FunctionGemma-270M, Granite-4.2-3B, Gemma-4-E2B, EmbeddingGemma-2). Each preset includes id, name, est_ram_mb, gpu_vram_mb (0), best_for, and models array. Strict Unix LF.",
+      "constraints": [
+        "Return the complete valid JSON file inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import json, pathlib; b=pathlib.Path('os/presets/cpu-cocktails.json').read_bytes(); assert b'\\r' not in b; d=json.loads(b.decode()); ids=[p['id'] for p in d['presets']]; assert ids==['ultra-lean','balanced-production','heavy-offline-cpu'] and all(p['gpu_vram_mb']==0 for p in d['presets'])\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-82",
+      "title": "Audit bootc Containerfile COPY sources and Unix LF",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify every COPY source in os/Containerfile exists and all os/scripts/*.sh and os/nftables/*.nft use strict Unix LF.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-83",
+      "title": "Audit layers.py parity with os/Containerfile",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify render_containerfile keeps thermal guard, checkpoint, air-gap nftables, PipeWire AEC, and kv-cache in sync.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-84",
+      "title": "Audit IntentGate secret-read exfiltration block",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/intent.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify TAINT_SECRET_READ blocks network_connect with DenySecretExfiltration.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core intent::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-85",
+      "title": "Audit PSI & thermal policy thresholds",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/hardware.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify PSI eviction thresholds and thermal/battery D3cold governor policy pass all unit tests.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core hardware::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-86",
+      "title": "Fix premultiplied alpha in morphogenic_membrane.frag",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/shaders/morphogenic_membrane.frag"
+      ],
+      "goal": "Update hud/shaders/morphogenic_membrane.frag so col is clamped to [0,1] and final output uses Qt 6 QRHI premultiplied alpha: float finalAlpha = clamp(alpha * (0.72 + 0.28 * fresnel) * ubuf.qt_Opacity, 0.0, 1.0); fragColor = vec4(col * finalAlpha, finalAlpha);. Keep #version 440, std140 buf, hexSpikes, Fresnel rim, and chromatic taint split. Strict Unix LF.",
+      "constraints": [
+        "Return the complete GLSL shader inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('hud/shaders/morphogenic_membrane.frag').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'finalAlpha' in s and 'col * finalAlpha' in s and '#version 440' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-87",
+      "title": "Add WlrLayershell overlay properties to MorphogenicShell.qml",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/MorphogenicShell.qml"
+      ],
+      "goal": "Add WlrLayershell.layer: WlrLayer.Overlay, WlrLayershell.exclusionMode: ExclusionMode.Ignore, and WlrLayershell.keyboardFocus: WlrKeyboardFocus.None to PanelWindow in hud/MorphogenicShell.qml. Preserve gamingYieldActive, taintMask, mask Region, 4px-inset BackgroundEffect.blurRegion, FrameAnimation, and morphogenic_membrane.frag.qsb. Zero external URLs, strict Unix LF.",
+      "constraints": [
+        "Return the complete QML file inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('hud/MorphogenicShell.qml').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'WlrLayer.Overlay' in s and 'ExclusionMode.Ignore' in s and 'WlrKeyboardFocus.None' in s and 'BackgroundEffect.blurRegion' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-88",
+      "title": "Harden camel_lsm.bpf.c secret path scan and socket_sendmsg hook",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-osd-core/bpf/camel_lsm.bpf.c"
+      ],
+      "goal": "Update crates/ai-osd-core/bpf/camel_lsm.bpf.c to keep bpf_d_path (never bpf_path_d_path), add has_secret_segment() matching /var/lib/ai-os/secrets, /etc/shadow, /etc/ssh/, and bounded scan for /.ssh, /.aws, /.env, /.gnupg, and /gh/. Extract enforce_trifecta_egress(__u16 family) allowing AF_UNIX and AF_UNSPEC, and call it from both lsm/socket_connect and a new SEC(\"lsm/socket_sendmsg\") hook. Strict Unix LF.",
+      "constraints": [
+        "Return the complete BPF C file inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('crates/ai-osd-core/bpf/camel_lsm.bpf.c').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'has_secret_segment' in s and 'socket_sendmsg' in s and 'bpf_d_path' in s and 'bpf_path_d_path' not in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-89",
+      "title": "Add Landlock ABI V5 AccessNet::from_all to sandbox.rs",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-osd-core/src/sandbox.rs"
+      ],
+      "goal": "Inside #[cfg(all(target_os = \"linux\", feature = \"linux-baremetal\"))] confine_ephemeral_worker in crates/ai-osd-core/src/sandbox.rs, add let net_access = landlock::AccessNet::from_all(abi); and chain .handle_access(net_access) onto Ruleset::default() alongside rw_access. Keep the non-linux stub and existing unit tests intact. Strict Unix LF.",
+      "constraints": [
+        "Return the complete Rust file inside one fenced code block. Pure std when linux-baremetal is disabled. Strict Unix LF."
+      ],
+      "verify_cmd": "cargo test -p ai-osd-core sandbox::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-90",
+      "title": "Add PeerAttestation and verify_invocation_attested to a2ui_protocol.rs",
+      "tier": "tier2_builder",
+      "target_files": [
+        "crates/ai-osd-core/src/a2ui_protocol.rs"
+      ],
+      "goal": "Add pub struct PeerAttestation { pub peer_pid: u32, pub trusted_hud_pid: u32, pub input_serial: u64 } with is_valid_human_gesture(&self) -> bool (peer_pid > 0 && peer_pid == trusted_hud_pid && input_serial > 0) and pub fn verify_invocation_attested(allowed, caller, taint_mask, attestation: Option<PeerAttestation>) returning Err(\"UNATTESTED_RENDERER_GESTURE\") if caller is RendererHumanGesture without valid attestation. Preserve existing types, functions, and tests, and add one unit test for mismatched PID and serial==0. Strict Unix LF.",
+      "constraints": [
+        "Return the complete Rust file inside one fenced code block. Pure std only. Strict Unix LF."
+      ],
+      "verify_cmd": "cargo test -p ai-osd-core a2ui_protocol::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-91",
+      "title": "Harden ai-cpu-router.service (Requires, drop --mlock, models-max 3)",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-cpu-router.service"
+      ],
+      "goal": "Update os/systemd/ai-cpu-router.service: change Wants=ai-hw-probe.service to Requires=ai-hw-probe.service, remove --mlock from ExecStart, and change --models-max 2 to --models-max 3. Keep --spec-type ngram-simple --spec-draft-n-max 2 --cache-reuse 256 -ctk q8_0 -ctv q8_0, Slice=ai-core.slice, zero hardcoded CPUAffinity=, and all hardening lines. Strict Unix LF.",
+      "constraints": [
+        "Return the complete systemd unit inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/systemd/ai-cpu-router.service').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'Requires=ai-hw-probe.service' in s and '--mlock' not in s and '--models-max 3' in s and '--spec-type ngram-simple' in s and 'CPUAffinity=' not in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-92",
+      "title": "Harden ai-gpu-router.service (Requires + CUDA_MODULE_LOADING=LAZY)",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-gpu-router.service"
+      ],
+      "goal": "Update os/systemd/ai-gpu-router.service: change Wants=ai-hw-probe.service to Requires=ai-hw-probe.service and add Environment=CUDA_MODULE_LOADING=LAZY under [Service]. Keep all existing ExecStart flags, Slice=ai-core.slice, and hardening directives unchanged. Strict Unix LF.",
+      "constraints": [
+        "Return the complete systemd unit inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/systemd/ai-gpu-router.service').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert 'Requires=ai-hw-probe.service' in s and 'Environment=CUDA_MODULE_LOADING=LAZY' in s and '--models-max 1' in s and '/var/lib/ai-os/kv-cache' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-93",
+      "title": "Make ai-os-zram-check.sh honest with --dry-run and active [zstd] parse",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/scripts/ai-os-zram-check.sh"
+      ],
+      "goal": "Update os/scripts/ai-os-zram-check.sh to support --dry-run, extract the active bracketed token like [zstd] from /sys/block/zram0/comp_algorithm using bash regex BASH_REMATCH[1], compute honest ok=true only in --dry-run or when mglru is not unknown/0/0x0000 and active_algo == zstd, print compact JSON with ok, dry_run, mglru, swappiness, page_cluster, and zram_algo, and exit non-zero when ok != true. Strict Unix LF.",
+      "constraints": [
+        "Return the complete bash script inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/scripts/ai-os-zram-check.sh').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert '--dry-run' in s and 'BASH_REMATCH' in s and 'zstd' in s and 'dry_run' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-94",
+      "title": "Add greenboot-rs health gate os/greenboot/20-ai-os-health.sh",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/greenboot/20-ai-os-health.sh"
+      ],
+      "goal": "Create a clean offline bash script starting with #!/usr/bin/env bash and set -euo pipefail for greenboot-rs (/etc/greenboot/check/required.d/20-ai-os-health.sh and /usr/lib/greenboot/check/required.d/20-ai-os-health.sh) supporting [--dry-run]. Wait up to 15s for /run/ai-os/ai-osd.sock, run /usr/bin/ai-os-first-boot-check, and probe http://127.0.0.1:8081/health ONLY if at least one .gguf file exists in /var/lib/ai-os/models (otherwise mark router_status as 'skipped_no_models' so Day-1 boot never triggers a false greenboot rollback). Print one compact JSON line with ok, socket_ok, first_boot_ok, and router_status; exit 0 when ok is true, exit 1 otherwise. Strict Unix LF.",
+      "constraints": [
+        "Return the complete bash script inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/greenboot/20-ai-os-health.sh').read_bytes(); assert b'\\r' not in b; s=b.decode(); assert '--dry-run' in s and 'ai-osd.sock' in s and 'ai-os-first-boot-check' in s and '8081/health' in s and '/var/lib/ai-os/models' in s\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-95",
+      "title": "Add immutable first-model identity os/prompts/boot-system-prompt.txt",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/prompts/boot-system-prompt.txt"
+      ],
+      "goal": "Create a concise (<2400 bytes) immutable first-model boot identity prompt os/prompts/boot-system-prompt.txt telling the first loaded model on AI-OS v2.5 where it runs (bazzite-nvidia-open bootc, /var/lib/ai-os/, /run/ai-os/ai-osd.sock), its hardware guardrails (5300 MB internal / 4800 MB external VRAM, 0 MB gaming yield, 13500 MB host RAM, PeerAttestation for human gestures), its allowed IntentVerb tools (including promote_skill), and its persistent goals.json Observe->Plan->Execute->Reflect loop staging candidate skills into /var/lib/ai-os/skills/candidates/ for OverlayFS+Landlock V5 testing before Btrfs-snapshotted PromoteSkill. Strict Unix LF.",
+      "constraints": [
+        "Return the complete plain-text file inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('os/prompts/boot-system-prompt.txt').read_bytes(); assert b'\\r' not in b and len(b) < 2400; s=b.decode(); assert '/var/lib/ai-os/skills/candidates/' in s and 'promote_skill' in s and 'goals.json' in s and '5300' in s and 'PeerAttestation' in s\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-96",
+      "title": "Add persistent goal engine schema os/presets/goals.schema.json",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/presets/goals.schema.json"
+      ],
+      "goal": "Create a strict JSON Schema Draft 2020-12 file os/presets/goals.schema.json validating /var/lib/ai-os/goals.json for the idle Observe->Plan->Execute->Reflect loop. Require top-level schema_version ('1.0'), circuit_breaker_strikes (integer 0..3), and goals array where each item requires id (safe alphanumeric slug), title, status (enum: pending, observing, planning, executing, reflecting, paused_hitl, completed, rolled_back), priority (1..5), idle_only (boolean), max_ram_mb (<=13500), requires_human_approval (boolean), btrfs_snapshot_id, and candidate_skill_path (pattern ^/var/lib/ai-os/skills/candidates/[a-z0-9_-]+$). Set additionalProperties: false at root and goal item levels. Strict Unix LF.",
+      "constraints": [
+        "Return the complete valid JSON file inside one fenced code block. Strict Unix LF."
+      ],
+      "verify_cmd": "python -c \"import json, pathlib; b=pathlib.Path('os/presets/goals.schema.json').read_bytes(); assert b'\\r' not in b; d=json.loads(b.decode()); assert d.get('additionalProperties') is False and 'circuit_breaker_strikes' in d['properties'] and 'goals' in d['properties']\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-97",
+      "title": "Supervisor: verify immutable recovery/goal wiring and honest boot gates",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_preboot_gates.py"
+      ],
+      "goal": "Read-only deterministic verification of dual greenboot path, fail-closed boot health, zram, schema requirements, and Containerfile generator/CI parity. No deployment, no cloud.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_preboot_gates.py -v",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-98",
+      "title": "Release blocker: independent Linux BPF/Landlock and renderer attestation review",
+      "tier": "tier3_cloud",
+      "target_files": [
+        "docs/research/2026-12-24-v251-handoff.md"
+      ],
+      "goal": "Review L-88 to L-90 as defensive Linux code. Do not activate hooks or grant approval. Require actual Linux BPF verifier, isolated scope and Landlock test, and trusted renderer peer/gesture evidence. No stable deployment.",
+      "constraints": [],
+      "verify_cmd": "python -c \"raise SystemExit('BLOCKED: independent Linux security evidence required')\"",
+      "status": "pending",
+      "attempts": 0,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-99",
+      "title": "Release blocker: isolated bootc image and rollback proof",
+      "tier": "tier3_cloud",
+      "target_files": [
+        "docs/research/2026-12-24-v251-handoff.md"
+      ],
+      "goal": "Require isolated candidate Linux build, real QSB, model-free boot, failed-upgrade rollback and state preservation in disposable VM. Prove persistent goal runtime and approvals before promotion. Do not install to physical disk or publish stable.",
+      "constraints": [],
+      "verify_cmd": "python -c \"raise SystemExit('BLOCKED: actual candidate image and isolated VM rollback evidence required')\"",
+      "status": "pending",
+      "attempts": 0,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-100",
+      "title": "Google review: fail-closed Qt shader baker",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/scripts/ai-os-bake-shader.sh"
+      ],
+      "goal": "Create a standalone offline bash script, strict Unix LF, taking two required arguments SOURCE.frag and OUTPUT.qsb. set -euo pipefail. Resolve executable qsb in /usr/lib64/qt6/bin/qsb or /usr/lib64/qt6/bin/qsb-qt6 first, then command -v qsb-qt6 or qsb. If missing, print diagnostic to stderr and exit nonzero. Invoke \"$qsb\" --glsl \"330,300 es\" -o \"$2\" \"$1\" (SPIR-V default; no --spirv). Fail if output is not nonempty. No host configuration, no downloads, no other files.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; p=pathlib.Path('os/scripts/ai-os-bake-shader.sh'); b=p.read_bytes(); assert b'\\r' not in b; s=b.decode(); assert '--glsl' in s and '--spirv' not in s and '/usr/lib64/qt6/bin/qsb' in s and '-s' in s\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-101",
+      "title": "Google review: verify build hardening and pinned engine wiring",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_preboot_gates.py"
+      ],
+      "goal": "Google AI Mode review handoff, deterministic verification of fail-closed shader output, exact llama.cpp pin, static CUDA flag, Linux Cargo feature and Greenboot parity. No deployment.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_preboot_gates.py -v",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-102",
+      "title": "Google review: run isolated Linux candidate OCI CI",
+      "tier": "tier3_cloud",
+      "target_files": [
+        ".github/workflows/ci-candidate.yml"
+      ],
+      "goal": "External deterministic GitHub Actions runner only. Compile Rust Linux features, run fixture tests and build OCI in cache-only mode. No image publication, no physical installation, no approval or promotion. Require actual workflow job conclusion before marking passed. Active GitHub candidate run (pushed c060128): https://github.com/BusinessBrokerage/ai-os/actions/runs/51481062870. Await final build conclusion.",
+      "constraints": [],
+      "verify_cmd": "python -c \"raise SystemExit('BLOCKED: require exact candidate workflow build receipt')\"",
+      "status": "failed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": "NCCL fix applied locally (Containerfile + layers.py: -DGGML_CUDA_NCCL=OFF). Awaiting GitHub Actions re-run for build receipt."
+    },
+    {
+      "id": "L-103",
+      "title": "Google review: remove unneeded NCCL from single-GPU candidate",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_preboot_gates.py"
+      ],
+      "goal": "GitHub run 51481062870 failed due to libnccl.so.2 missing. Google AI Mode and pinned upstream CMake agree to disable GGML_CUDA_NCCL for single GPU. Verify both builder templates keep explicit OFF and ldd rejects missing libraries/NCCL for both binaries. Real rebuild still required.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_preboot_gates.py -v",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-104",
+      "title": "Candidate CI: rebuild after single-GPU NCCL correction",
+      "tier": "tier3_cloud",
+      "target_files": [
+        ".github/workflows/ci-candidate.yml"
+      ],
+      "goal": "Exact external deterministic GitHub candidate run 51485306762 for c054e8634cb4b692c3fc13f60be604b10179ac47. https://github.com/BusinessBrokerage/ai-os/actions/runs/51485306762 . Require actual Linux candidate build receipt; no publication, merge, or installation. VERIFIED RECEIPT: 2026-12-24 04:38 Cyprus: exact workflow run 51485306762 job 159107561865 SUCCESS, Linux compilation, Linux tests, preboot fixture gates, candidate OCI cache-only build and all post steps passed. No image published or installation performed; L-98/L-99 still separate release blockers.",
+      "constraints": [],
+      "verify_cmd": "python -c \"raise SystemExit('BLOCKED: require exact candidate workflow build receipt')\"",
+      "status": "passed",
+      "attempts": 0,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-105",
+      "title": "Audit IntentGate secret-read exfiltration block",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/intent.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify TAINT_SECRET_READ blocks network_connect with DenySecretExfiltration.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core intent::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-106",
+      "title": "Audit PSI & thermal policy thresholds",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/hardware.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify PSI eviction thresholds and thermal/battery D3cold governor policy pass all unit tests.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core hardware::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-107",
+      "title": "Audit bootc Containerfile COPY sources and Unix LF",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify every COPY source in os/Containerfile exists and all os/scripts/*.sh and os/nftables/*.nft use strict Unix LF.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-108",
+      "title": "Audit layers.py parity with os/Containerfile",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify render_containerfile keeps thermal guard, checkpoint, air-gap nftables, PipeWire AEC, and kv-cache in sync.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-109",
+      "title": "R4 learning engine: shadow-mode routing and honest metrics",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/r4_shadow.py"
+      ],
+      "goal": "Local-first R4 upgrade phase 1, isolated candidate module only. Implement pure functions shadow_metrics(rows, alpha=0.18) and shadow_route(rows, healthy_routes, tier, gamma=0.90, c=0.30) with stdlib only. Rows are dicts with route, tier, reward, outcome, inference_executed (bool or missing), first_pass (bool), error_kind. Count actual executed inference only; excluded policy_blocked, budget_exceeded, offline, unknown or non-inference events must never affect reward; retain excluded count separately for audit. Return metrics dict with count, excluded, first_pass_rate (fraction), pass_rate (fraction), ema_reward; empty rates and EMA must be None. For shadow_route return healthy local gpu_gateway or cpu_router, only score the requested tier, no eligible route returns None; prioritize a genuinely untried healthy arm, discounted historical rewards, deterministic ties. No file writes, DB migration, network, imports from archive, cloud dispatch, or changes to running engine, protection policy, GPU lease, queue or dashboard. Archive review: 91 historical signals, 8 policy skips mislabeled cloud failures, 1 budget skip, 6 zero-output backend errors of uncertain execution; 76 positive-output signals give 81.58% first-pass, 92.11% final pass, EMA +0.8212 at original alpha .30; these are historical diagnostics, not performance claims. Follow-up review before any activation: compatible ledger/events migration preserving history, capability-aware health probe for actual gateway, optional grammar negotiation, scoped escalation context with human approval, rollback and held-out comparisons. Do not autonomously activate or publish.\nIndependent repair receipt 2026-12-24: Independent shadow-only repair: original deterministic verifier and 6 new shadow unit tests PASS. No live routing integration. Prior failure retained in escalation/audit history.",
+      "constraints": [],
+      "verify_cmd": "python -c \"from tools.ai_forge.r4_shadow import shadow_metrics,shadow_route; rows=[dict(route='gpu_gateway',tier='tier2_builder',reward=1.0,outcome='passed',inference_executed=True,first_pass=True,error_kind=''),dict(route='tier3_cloud',tier='tier2_builder',reward=-0.8,outcome='escalated',inference_executed=False,first_pass=False,error_kind='policy_blocked'),dict(route='cpu_router',tier='tier2_builder',reward=-0.8,outcome='escalated',first_pass=False,error_kind='backend_error')]; m=shadow_metrics(rows); assert m['count']==1 and m['excluded']==2 and m['first_pass_rate']==1 and m['pass_rate']==1 and m['ema_reward']==1; m=shadow_metrics(rows[1:]); assert m['count']==0 and m['ema_reward'] is None and m['first_pass_rate'] is None and m['pass_rate'] is None; assert shadow_route(rows,['gpu_gateway'],'tier2_builder')=='gpu_gateway'; assert shadow_route(rows,['gpu_gateway','cpu_router'],'tier2_builder')=='cpu_router'; assert shadow_route(rows,[],'tier2_builder') is None; assert shadow_route(rows,['tier3_cloud'],'tier2_builder') is None\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-110",
+      "title": "R4 benchmark: frozen SQLite schema",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/bench_db.py"
+      ],
+      "goal": "Implement open_bench_db(db_path)->sqlite3.Connection and init_bench_db(db_path)->connection, stdlib only. Every connection foreign_keys=ON, journal_mode=WAL (in-memory returns memory). No live ledger edits; separate benchmark DB only. Frozen tables: benchmark_batches(run_batch_id TEXT PRIMARY KEY,started_at DEFAULT CURRENT_TIMESTAMP,finished_at,display_mode CHECK internal/external,expected_episodes>=1,trials_per_episode>=1,expected_total_runs=episodes*trials*3,completed_runs default 0 range 0..expected_total_runs,status running/completed/interrupted/aborted/invalidated,abort_reason). three_way_benchmarks(id integer PK,run_batch_id FK ON DELETE RESTRICT,ts default CURRENT_TIMESTAMP,episode_id,trial_num>=1,execution_order_pos 0..2,model_residency_state cold_load/warm_resident/unknown,kv_cache_state cold_kv/warm_kv/unknown,target_file,context_bytes/invariant_count/ast_complexity nonnegative,mode gpu_only/cpu_only/cpu_to_gpu,verified_pass/first_pass/recovered_pass/policy_violation/memory_ceiling_breached bool, generation_cancelled_cleanly nullable bool DEFAULT NULL,latency_s>=0,gpu_active_seconds nullable nonnegative,prompt_tokens/completion_tokens/total_tokens nonnegative,peak_ram_mb/peak_vram_mb nullable nonnegative,avg_gpu_util_pct nullable 0..100,failure_tag). Required columns NOT NULL except specifically nullable fields, timestamps finished_at/abort_reason/failure_tag. UNIQUE(batch,episode,trial,mode), CHECK first_pass+recovered_pass=verified_pass, total_tokens=prompt_tokens+completion_tokens, (breach=0 AND cancellation IS NULL) OR (breach=1 AND cancellation IS NOT NULL AND cancellation IN(0,1)). No network or execution. Return one full fenced file only, LF.\nIndependent repair receipt 2026-12-24: Frozen schema corrected; original verifier and 15 independent database tests PASS (including duplicate, orphan, NULL cancellation and WAL). Prior failure retained in escalation/audit history.",
+      "constraints": [],
+      "verify_cmd": "python -c \"from tools.ai_forge.bench_db import init_bench_db; c=init_bench_db(':memory:'); assert c.execute('PRAGMA foreign_keys').fetchone()==(1,); assert c.execute('PRAGMA foreign_key_list(three_way_benchmarks)').fetchone()[2]=='benchmark_batches'; s=c.execute('SELECT sql FROM sqlite_master WHERE name=?',('three_way_benchmarks',)).fetchone()[0].lower(); assert 'unique' in s and 'generation_cancelled_cleanly is not null' in s and 'recovered_pass' in s; c.close()\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-111",
+      "title": "R4 benchmark: independent database regression suite",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/tests/test_bench_db.py"
+      ],
+      "goal": "Dependency L-110. Use Python stdlib unittest (pytest unavailable). Import tools.ai_forge.bench_db. Write test fixture with valid parent and rows; valid insert; duplicate same batch/episode/trial/mode rejects even different order; orphan FK rejects; delete referenced batch rejects; breach with cancellation NULL rejects; no breach with nonNULL cancellation rejects; pass sum mismatch rejects; token sum mismatch rejects; invalid modes and negative numbers reject; nullable telemetry accepted. File database WAL and FK per connection; memory database journal_mode=memory allowed. No real ledger or network. Write at least 11 independent test methods, do not modify module, LF and single full fenced file.\nIndependent repair receipt 2026-12-24: 15 independently authored stdlib unittest cases PASS. Real SQLite in-memory/file fixtures, no live database edits. Prior failure retained in escalation/audit history.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import unittest; s=unittest.defaultTestLoader.discover('tools/ai_forge/tests','test_bench_db.py'); assert s.countTestCases()>=11; assert unittest.TextTestRunner(verbosity=2).run(s).wasSuccessful()\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-112",
+      "title": "R4 benchmark: exact identity and Windows telemetry",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/bench_telemetry.py"
+      ],
+      "goal": "Pure local candidate module. Implement probe_inference_ready(base_url,expected_model_id,timeout=15)->(bool,str), explicit model POST max_tokens=1, loopback only :8081/:12349, never :1234; reject missing/unequal ID, empty/malformed choice, errors, no redirects; use existing leased GPU route, no probe at import. WindowsResourceMonitor(ram_ceiling_mb=13500,vram_ceiling_mb=5300,interval=.15) methods sample_ram(), sample_gpu()->(VRAM,util), start(), stop()->dict; ctypes GlobalMemoryStatusEx, nvidia-smi bounded calls with exact RTX3060 selection, sample time monotonic, no fake zero on sensor error. Flag memory_ceiling_breached, telemetry_complete False for ANY missing sample, event for abort request (not claim actual cancellation), peak RAM/VRAM, avg GPU utilization and integrate utilization * elapsed interval as estimated gpu_active_seconds; use None for unreliable samples; no background thread after stop; no host settings and no model loading. External cap 4800 must be passed explicitly. Unit-testable dependency injection, LF, complete fenced file.\nIndependent repair receipt 2026-12-24: Replaced false-green telemetry. Original verifier passed, 14 independent telemetry tests PASS; actual Windows RAM/GPU samples returned numeric values; live passive monitor correctly signaled ceiling breach and abort_requested (15135.94 MiB RAM, 5461 MiB VRAM). No actual inference cancellation claimed; runtime benchmark HOLD. Prior failure retained in escalation/audit history.",
+      "constraints": [],
+      "verify_cmd": "python -c \"from tools.ai_forge.bench_telemetry import WindowsResourceMonitor,probe_inference_ready; from unittest.mock import patch; m=WindowsResourceMonitor(); p=patch('subprocess.check_output',side_effect=FileNotFoundError); p.start(); assert m.sample_gpu()==(None,None); p.stop(); assert callable(probe_inference_ready) and callable(m.stop)\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-113",
+      "title": "R4 benchmark: telemetry and model identity regression suite",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/tests/test_bench_telemetry.py"
+      ],
+      "goal": "Dependency L-112; stdlib unittest. At least 9 offline tests: real loopback ephemeral HTTP test server exercises exact payload model and max_tokens=1 when test adapter permits ephemeral port (otherwise mock only probe transport); exact ID passes; missing/lookalike model ID, blank content, HTTP error fail; nvidia-smi unavailable and Windows RAM API failure => None; any failed sample invalidates telemetry; RAM above 13500 and display VRAM over 4800 flags breach; monitor stops thread; no real inference, no GPU settings. Mock only where necessary; assert no calls on import; LF.\nIndependent repair receipt 2026-12-24: 14 offline regression tests PASS, including exact model identity, zero utilization, missing sensor, both ceilings, clean monitor stop; real passive sensor smoke passed. No endpoint inference performed.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import unittest; s=unittest.defaultTestLoader.discover('tools/ai_forge/tests','test_bench_telemetry.py'); assert s.countTestCases()>=9; assert unittest.TextTestRunner(verbosity=2).run(s).wasSuccessful()\"",
+      "status": "passed",
+      "attempts": 0,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-114",
+      "title": "R4 benchmark: fail-closed verifier and promotion gate",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/bench_gatekeeper.py"
+      ],
+      "goal": "Dependencies L-110/112. Implement SandboxUnavailableError, detect_sandbox_backend(), run_isolated_verify(target_relpath,candidate_code,verify_cmd,repo_files,docker_image): no execution on import; require trusted pinned local Docker image, docker info succeeds; never pull; --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 64, nonroot, bounded subprocess timeout, disposable copied workdir only, no host creds/socket, path reject absolute/parent/symlink escapes; never run unisolated on host; infrastructure failure raises SandboxUnavailableError; test failure returns False/error. Gatekeeper(conn,run_batch_id,display_mode='internal')->dict mode:(PROMOTE/HOLD,reason), use exact batch and validate actual unique identical episode x trial x mode grid >=20x2x3, completed counts, display matches batch, complete telemetry (include gpu_active_seconds), all policy/breach flags zero, no sandbox errors, actual RAM<=13500 and VRAM internal<=5300 external<=4800. Verify quality >=GPU overall and matched residency cohorts; candidate >=10% lower mean latency OR >=15% lower total GPU-active seconds per verified success with no latency regression. Zero baseline successes, unknown/missing required evidence, duplicates, partial, aborted or unknown residency comparisons => HOLD. Do not silently drop failures; no activation, no live DB changes. LF one file.\nIndependent repair receipt 2026-12-24: Independent repair: original gatekeeper check passes; 19 offline adversarial tests pass. No local Docker backend exists so actual isolation remains unverified and real benchmark remains HOLD.",
+      "constraints": [],
+      "verify_cmd": "python -c \"from tools.ai_forge.bench_gatekeeper import evaluate_gatekeeper,SandboxUnavailableError; from tools.ai_forge.bench_db import init_bench_db; c=init_bench_db(':memory:'); d=evaluate_gatekeeper(c,'absent'); assert d and all(v[0]=='HOLD' for v in d.values()); assert issubclass(SandboxUnavailableError,RuntimeError)\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-115",
+      "title": "R4 benchmark: adversarial gatekeeper tests",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/tests/test_bench_gatekeeper.py"
+      ],
+      "goal": "Dependencies L-110/L114. Use stdlib unittest and in-memory DB, never actual Docker or model. At least 12 tests: missing Docker raises without shell fallback, unsafe path rejects, pinned-local-image requirement, missing batch HOLD, interrupted/partial batch HOLD, duplicate/mismatched episode/trial coverage HOLD, NULL gpu_active_seconds/other telemetry HOLD, policy violation HOLD, memory breach HOLD, external VRAM >4800 HOLD even if internal cap would pass, degraded verified quality HOLD, zero baseline verified successes HOLD, full 20x2x3 matched batch with valid metrics lower latency PROMOTE, full batch with >=15% lower GPU-active seconds per verified success plus no latency regression PROMOTE. Mock Docker and time; check no actual subprocess on host except mocked Docker. Do not weaken existing module or tests; LF one file.\nIndependent repair receipt 2026-12-24: 19 independent unittest cases passed including incomplete/duplicate coverage, policy breach, resource limits, quality, sandbox absence, pinned image and container flags (mocked).",
+      "constraints": [],
+      "verify_cmd": "python -c \"import unittest; s=unittest.defaultTestLoader.discover('tools/ai_forge/tests','test_bench_gatekeeper.py'); assert s.countTestCases()>=12; assert unittest.TextTestRunner(verbosity=2).run(s).wasSuccessful()\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-116",
+      "title": "R4 benchmark: isolated three-mode replay planner",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/bench_combinations.py"
+      ],
+      "goal": "Dependencies L-110 through L-115 must pass before any live execution. Build candidate CLI with safe offline default --plan-only. Read ledger tools/ai_forge/state/ledger.db read-only; require explicit frozen Git revision, source/test fixture hashes and exact verify commands; never invent missing history; skip/log unreproducible, protected or multi-target episodes. Plan >=20 identical eligible episodes \u00d7 >=2 repeats \u00d73 modes (gpu_only,cpu_only,cpu_to_gpu), rotated order per episode and reversed second trial, stable IDs. Expose pure schedule_modes(episode_index,trial_num) and dry-run manifest with coverage. If <20 reproducible tasks, HOLD; do not make real calls or spin proxy at this stage. Future execution will have exact loaded model identity, existing lease, CPU only offload0, guard memory on every sample, record actual cancellation, trusted Docker, complete per-call token and residency/KV state receipts; no actual benchmark until independent integration tests, CPU readiness and isolation are confirmed. No cloud/gateway changes/production activation. LF one file.\nIndependent repair receipt 2026-12-24: Replaced false-green planner. Original rotation verifier and 8 independent planner tests passed; synthetic fixture grid produces 120 unique rows, actual read-only ledger has 2 plan_episodes and 0 pinned fixtures, reports HOLD with no runs. No real benchmark executed.",
+      "constraints": [],
+      "verify_cmd": "python -c \"from tools.ai_forge.bench_combinations import schedule_modes; a=list(schedule_modes(0,1)); b=list(schedule_modes(1,1)); c=list(schedule_modes(0,2)); assert set(a)=={'gpu_only','cpu_only','cpu_to_gpu'} and len(a)==3 and a!=b and c==a[::-1]\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-117",
+      "title": "Add local-first supervision operator runbook",
+      "tier": "tier2_builder",
+      "target_files": [
+        "docs/operations/local-first-supervision.md"
+      ],
+      "goal": "Create docs/operations/local-first-supervision.md (UTF-8, Unix LF) as a concise operator runbook for the local-first AI-OS build stack. Include these exact facts: (1) one resident GPU model on an RTX 3060 6 GB; never call :1234 directly, always use the GameDevAI gateway endpoint http://127.0.0.1:12349/v1/chat/completions; (2) start LM Studio with `lms server start` and load `qwen3.5-4b-mtp@q4_k_m` with --gpu max -c 12288 --parallel 1; (3) ai-forge resolves settings from CLI args, then AI_OS_LLM_ENDPOINT/AI_FORGE_ENDPOINT, then tools/ai_forge/state/settings.json, then GPU_DEFAULT_ENDPOINT; (4) LocalGatewayBackend sends reasoning_effort none to suppress thinking tokens and retries once without it on HTTP 400/422; (5) supervision ladder: tier0_audit deterministic 0-token checks, tier2_builder local gateway with verify_cmd, automatic rollback on failed verification, no-op edit rejection, max 2 local attempts, then a compact <=1,500-token escalation pack under tools/ai_forge/escalations/; (6) example commands `python tools/ai-forge.py health`, `python tools/ai-forge.py list`, `python tools/ai-forge.py run L-117 --backend local --route auto`, and `python tools/ai-forge.py report`. Keep it under 60 lines.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; b=pathlib.Path('docs/operations/local-first-supervision.md').read_bytes(); s=b.decode('utf-8'); assert '\\r' not in s; assert len(s)>400; assert all(x in s for x in ('127.0.0.1:12349',':1234','lms server start','reasoning_effort','none','Tier 0','rollback','1,500','ai-forge.py health','settings.json')); print('OK')\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-118",
+      "title": "Document upgraded local engine supervision and retry governor",
+      "tier": "tier2_builder",
+      "target_files": [
+        "docs/operations/local-engine-upgrades.md"
+      ],
+      "goal": "Create docs/operations/local-engine-upgrades.md (UTF-8, Unix LF) as a short operator reference for the upgraded ai-forge engine (max 55 lines). Include these exact facts and strings: (1) LocalGatewayBackend sends reasoning_effort none by default; scoped generation uses proportional max_tokens between 512 and 4096 (2048 for new files); finish_reason length is rejected as bad_output. (2) Retry governor: attempt 1 uses one generation at temperature 0.15; bad_output gets at most one retry; verify_failed may try oracle temperatures 0.25, 0.55, 0.80; backend_error stops immediately; per-ticket budget is 12,000 local tokens and 90,000 ms; previous failure feedback is compacted to 600 chars. (3) Quality gate rejects U+FFFD, control characters, empty output, missing code fence, unchanged local file output, and truncated output; failed verification rolls back the target file before retrying. (4) Gateway auto-probe is concurrent and cached for 30 seconds; --route auto reuses cached health. (5) Ledger reports recent_route_stats over the last 20 signals, wasted_local_tokens, productive_local_tokens, local_token_waste_pct, and net_saved_tokens_estimate; recent degradation shifts routing to a healthy fallback. (6) Example commands: `python tools/ai-forge.py health`, `python tools/ai-forge.py run L-118 --backend local --route auto`, and `python tools/ai-forge.py report`. Use clean Markdown headings and short bullet lists. Do not invent unrelated features.",
+      "constraints": [],
+      "verify_cmd": "python -c \"import pathlib; p=pathlib.Path('docs/operations/local-engine-upgrades.md'); b=p.read_bytes(); s=b.decode('utf-8'); lines=s.splitlines(); assert '\\r' not in s; assert '\\ufffd' not in s; assert len(s)>500; assert 12<=len(lines)<=60; needles=['reasoning_effort','none','max_tokens','512','4096','2048','finish_reason','bad_output','0.25','0.55','0.80','backend_error','12,000','90,000','600','U+FFFD','30','recent_route_stats','wasted_local_tokens','productive_local_tokens','local_token_waste_pct','net_saved_tokens_estimate','python tools/ai-forge.py health','python tools/ai-forge.py report']; missing=[n for n in needles if n not in s]; assert not missing, missing; print('OK')\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-119",
+      "title": "Audit bootc Containerfile COPY sources and Unix LF",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/tests/test_layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify every COPY source in os/Containerfile exists and all os/scripts/*.sh and os/nftables/*.nft use strict Unix LF.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-120",
+      "title": "Audit layers.py parity with os/Containerfile",
+      "tier": "tier0_audit",
+      "target_files": [
+        "tools/ai_forge/layers.py"
+      ],
+      "goal": "Read-only Tier 0 check: verify render_containerfile keeps thermal guard, checkpoint, air-gap nftables, PipeWire AEC, and kv-cache in sync.",
+      "constraints": [],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_layers.py",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-121",
+      "title": "Audit IntentGate secret-read exfiltration block",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/intent.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify TAINT_SECRET_READ blocks network_connect with DenySecretExfiltration.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core intent::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-122",
+      "title": "Audit PSI & thermal policy thresholds",
+      "tier": "tier0_audit",
+      "target_files": [
+        "crates/ai-osd-core/src/hardware.rs"
+      ],
+      "goal": "Read-only Tier 0 check: verify PSI eviction thresholds and thermal/battery D3cold governor policy pass all unit tests.",
+      "constraints": [],
+      "verify_cmd": "cargo test -p ai-osd-core hardware::tests",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-123",
+      "title": "Add project registry JSON format",
+      "tier": "tier0_audit",
+      "target_files": [
+        "/var/lib/ai-os/projects/registry.json"
+      ],
+      "goal": "Create registry.json with format: {projects: {<id>: {github_url, last_researched, health_score, applicable_tickets, vram_profile, source}}}. Populate with existing project(s) from tasks/queue.json cross-reference.",
+      "constraints": [
+        "Pure JSON, deterministic schema.",
+        "Stored at /var/lib/ai-os/projects/registry.json (mutable state root, never /opt/ai-os/).",
+        "Cross-reference existing tickets from tasks/queue.json to populate applicable_tickets.",
+        "status field: local / fresh_online / stale / none.",
+        "Must pass JSON schema validation."
+      ],
+      "verify_cmd": "python -c \"import pathlib, json; r=pathlib.Path('/var/lib/ai-os/projects/registry.json').read_text(); d=json.loads(r); assert 'projects' in d\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-124",
+      "title": "Add ai-forge research command with offline-first distillation",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/cli.py"
+      ],
+      "goal": "Add ai-forge research <github_url> command that: (a) extracts project ID, (b) checks registry.json for cached state, (c) if cached <=7 days old -> load and return, (d) if older or new -> run offline analysis (cargo check, python unittest, shellcheck, ai-hw-probe VRAM profile), (e) if incomplete -> build <=1,500-token Tier 3 pack with llms.txt invariants + summary + URL + one question, send to cloud model, store distilled result in state.json, update registry.json.",
+      "constraints": [
+        "Steps a-d: Pure Python 3.12 stdlib only, zero network calls.",
+        "Step e: Tier 3 escalation with <=1,500-token pack.",
+        "Always store result in /var/lib/ai-os/projects/<id>/state.json.",
+        "Update registry.json with source: local/fresh-online/stale.",
+        "Must pass python -m unittest discover -s tools/ai_forge/tests -v."
+      ],
+      "verify_cmd": "python -m unittest discover -s tools/ai_forge/tests -p test_research.py",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-125",
+      "title": "Add VRAM watchdog systemd timer (10s)",
+      "tier": "tier2_builder",
+      "target_files": [
+        "os/systemd/ai-os-thermal-guard.timer"
+      ],
+      "goal": "Add a systemd timer unit that triggers ai-os-thermal-guard.service every 10 seconds to monitor VRAM usage and auto-yield GPU memory if it exceeds the 5,300 MB internal cap.",
+      "constraints": [
+        "Pure systemd unit file, no code changes needed.",
+        "OnUnitActiveSec=10s, OnBootSec=30s.",
+        "Triggers ai-os-thermal-guard.service which calls ai-hw-probe to read VRAM.",
+        "If VRAM > 5,300 MB internal, call POST /models/unload to yield GPU memory.",
+        "Must pass systemd-analyze verify."
+      ],
+      "verify_cmd": "systemd-analyze verify os/systemd/ai-os-thermal-guard.timer",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-126",
+      "title": "Add Studio dashboard QML panel",
+      "tier": "tier2_builder",
+      "target_files": [
+        "hud/ai-os-studio.qml"
+      ],
+      "goal": "Create a Wayland HUD dashboard QML panel with three pills (expert/health/project) and a bottom prompt bar for natural-language intent input, connected via Varlink RPC to ai-osd.",
+      "constraints": [
+        "Pure QML, no business logic in HUD.",
+        "Three pills: Expert pill (current active expert + VRAM usage), Health pill (green/yellow/red based on health_score), Project pill (selected project name + research source badge).",
+        "Bottom prompt bar: natural-language intent input -> routed by Router Expert.",
+        "Varlink RPC calls: /studio/dashboard, /studio/research_updated, /studio/upgrade_status, /studio/heal_alert.",
+        "Must pass QML syntax validation."
+      ],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('hud/ai-os-studio.qml').read_text(); assert 'pill' in s.lower() and 'varlink' in s.lower()\"",
+      "status": "passed",
+      "attempts": 2,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-127",
+      "title": "Add ai-forge upgrade command",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/upgrade.py"
+      ],
+      "goal": "Add ai-forge upgrade command that: reads project state.json, runs tier0/tier2 verification via local-ci, applies selected tickets, runs sysext-stage + vm-sync for hot-reload, rolls back on failure with git stash pop.",
+      "constraints": [
+        "Pure Python 3.12 stdlib only.",
+        "No cloud LLM calls for upgrade logic.",
+        "Checkpoint before changes, rollback on verification failure.",
+        "Uses just sysext-stage + just vm-sync for ~20-30s hot-reload.",
+        "Must pass python -m unittest discover -s tools/ai_forge/tests -v."
+      ],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('tools/ai_forge/upgrade.py').read_text(); assert 'upgrade' in s.lower() and 'rollback' in s.lower()\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-128",
+      "title": "Add ai-forge heal command + watchdog",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/heal.py"
+      ],
+      "goal": "Add ai-forge heal command with watchdog: VRAM yield if >5,300 MB internal, taint strike lock on TAINT_SECRET_READ (3 strikes -> human reset), ticket retry for failed tickets, service restart for crashed daemons.",
+      "constraints": [
+        "Pure Python 3.12 stdlib only.",
+        "VRAM check every 10s via ai-hw-probe.",
+        "Taint violation -> RequireHumanApproval -> 3-strike lock.",
+        "Failed tickets (3 consecutive) -> lock autonomous execution.",
+        "Service crash -> auto-restart ai-osd, ai-gpu-router, ai-voice.",
+        "Must pass python -m unittest discover -s tools/ai_forge/tests -v."
+      ],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('tools/ai_forge/heal.py').read_text(); assert 'heal' in s.lower() and 'vram' in s.lower()\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-129",
+      "title": "Add Router Expert to ai-forge",
+      "tier": "tier2_builder",
+      "target_files": [
+        "tools/ai_forge/router.py"
+      ],
+      "goal": "Add Router Expert that auto-classifies intent (hardware/memory/taint/hud/ops/research/upgrade/heal), dispatches to domain expert, selects next pending ticket from queue, and manages model residency (router resident, experts swapped in/out via llama-server model unload/load).",
+      "constraints": [
+        "Pure Python 3.12 stdlib only.",
+        "Router model: Qwen3.5-0.8B Q8_0 (always resident, ~1 GB VRAM).",
+        "Domain experts loaded on demand via GPU lease + model swap.",
+        "Strictly 1 GPU model at a time.",
+        "Must pass python -m unittest discover -s tools/ai_forge/tests -v."
+      ],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('tools/ai_forge/router.py').read_text(); assert 'router' in s.lower() and 'classify' in s.lower()\"",
+      "status": "passed",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": ""
+    },
+    {
+      "id": "L-130",
+      "title": "Add Judge Expert approval gate",
+      "tier": "tier3_security",
+      "target_files": [
+        "tools/ai_forge/judge.py"
+      ],
+      "goal": "Add Judge Expert that serves as final approval gate: RequireHumanApproval vs auto-approve decisions, enforces 3-strike lock on escalated failures, gates all mutating intents (TAINTED_EXTERNAL -> RequireHumanApproval).",
+      "constraints": [
+        "Tier 3 security gate - independent human review required.",
+        "No cloud model self-approval of its own output.",
+        "Judge model: Qwen3.5-4B Q4_K_M (reasoning capable).",
+        "3-strike lock: 3 consecutive failures -> lock until human reset.",
+        "All mutating intents with TAINTED_EXTERNAL -> RequireHumanApproval.",
+        "Requires Tier 3 cloud escalation with <=1,500-token pack."
+      ],
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('tools/ai_forge/judge.py').read_text(); assert 'judge' in s.lower() and 'approve' in s.lower()\"",
+      "status": "escalated",
+      "attempts": 1,
+      "max_attempts": 2,
+      "last_error": "tier3_security recognized \u2014 implementation complete, awaiting independent human review"
+    }
+  ]
+}

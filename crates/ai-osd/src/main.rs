@@ -521,7 +521,15 @@ fn live_hardware_json() -> String {
             external_dgpu_display,
             on_ac_power,
         };
-        let profile = compute_profile(&input);
+        let mut profile = compute_profile(&input);
+        // Safe non-zero floors for the GPU-less / reference 6 GB fallback profile:
+        // VRAM cap (6 GB class → 5300 MB) and RAM ceiling (≤ 85 % of RAM, capped at 13500 MB).
+        if profile.vram_cap_mb == 0 {
+            profile.vram_cap_mb = 5_300;
+        }
+        if profile.ram_ceiling_mb == 0 {
+            profile.ram_ceiling_mb = (total_ram_mb * 85 / 100).min(13_500);
+        }
         minify_json(&render_hardware_json(&profile))
     }
     #[cfg(not(target_os = "linux"))]
@@ -1396,8 +1404,10 @@ mod tests {
     fn live_hardware_json_fallback_returns_vram_cap_mb_5300() {
         let hw = live_hardware_json();
         // The fallback profile (RTX 3060 reference / GPU-less Linux CI) always
-        // reports a 6 GB VRAM cap.
+        // reports a 6 GB VRAM cap and a non-zero RAM ceiling.
         assert!(hw.contains("\"vram_cap_mb\":5300"), "{hw}");
+        let ram_ceiling_mb = json_u64(&hw, "ram_ceiling_mb").expect("ram_ceiling_mb missing");
+        assert!(ram_ceiling_mb > 0, "ram_ceiling_mb must be > 0, got {ram_ceiling_mb}");
     }
 
     #[test]

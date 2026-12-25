@@ -31,6 +31,7 @@ KEY_PATHS:
 - knowledge/packs.manifest.json
 - workstation/opencode/opencode.json
 - workstation/ai-os-workstation-ctl.sh
+- projects/ai-os-next/{project.json,tasks/queue.json}
 - benchmarks/{models.manifest.json,bench_matrix.py,test_bench_matrix.py}
 - os/{Containerfile,systemd/,udev/,scripts/}
 - hud/{hyprland-ai-os.conf,README.md,MorphogenicShell.qml}

@@ -1,31 +1,36 @@
 # AI-OS v3.0 — Sovereign AI-OS Microkernel + Multi-Project Repo & Report Factory
 
-> **Concept-to-Product Monorepo:** Immutable Linux (ootc + ublue-os/bazzite-nvidia-open), single-binary Rust control plane (i-osd), llama.cpp Router Mode (:8080 GPU / :8081 CPU), streaming offline voice (sherpa-onnx + Kokoro-82M/Piper), decoupled Wayland HUD (Hyprland + Quickshell) over Varlink-style Unix socket, plus a Beginner-Friendly Multi-Project Repo & Report Factory (	ools/ai_forge, port 8795).
+> **Concept-to-Product Monorepo:** Immutable Linux (`bootc` + `ublue-os/bazzite-nvidia-open`), single-binary Rust control plane (`ai-osd`), `llama.cpp` Router Mode (`:8080` GPU / `:8081` CPU), streaming offline voice (`sherpa-onnx` + `Kokoro-82M`/`Piper`), decoupled Wayland HUD (`Hyprland` + `Quickshell`) over Varlink-style Unix socket, plus a Beginner-Friendly Multi-Project Repo & Report Factory (`tools/ai_forge`, port 8795).
 
 ---
 
 ## Hard Engineering Laws (v3.0)
 
-1. **Engine-First, UI-Decoupled:** i-osd is a headless Rust daemon (~10–25 MB RSS). The HUD (Quickshell today, optional Slint/Iced later) holds zero business logic.
+1. **Engine-First, UI-Decoupled:** `ai-osd` is a headless Rust daemon (~10–25 MB RSS). The HUD (`Quickshell` today, optional `Slint`/`Iced` later) holds zero business logic.
 2. **VRAM Spill Cliff Guard (RTX 3060 6 GB):** Hard caps of **5,300 MB (internal display)** and **4,800 MB (external dGPU display)**. Total system RAM stays **≤ 13.5 GB** on 16 GB laptops.
-3. **Zero Out-of-Tree Kernel Forks in Production:** Ships on stock ublue-os/Fedora kernel (sched_ext scx_lavd + MGLRU + Landlock + SELinux + composefs). cache_ext (v6.6.8 fork) is excluded; gpu_ext lives on an isolated v3.0 R&D branch.
-4. **Honest Gaming VRAM Yield:** Replaces the invalid 312 µs TSG eviction claim with gamemoded / wrapper hooks invoking llama-server POST /models/unload (~150–400 ms, fallback systemctl stop ai-gpu-router.service), guaranteeing **0 MB** held by AI.
-5. **Deterministic CaMeL-Style Taint Security:** Any TAINTED_EXTERNAL chunk in context deterministically downgrades mutating intents to RequireHumanApproval outside the LLM.
-6. **Immutable Root Boundary:** Mutable models, skills, and memory live strictly under /var/lib/ai-os/ — never /opt/ai-os/.
+3. **Zero Out-of-Tree Kernel Forks in Production:** Ships on stock `ublue-os`/Fedora kernel (`sched_ext` `scx_lavd` + `MGLRU` + `Landlock` + `SELinux` + `composefs`). `cache_ext` (v6.6.8 fork) is excluded; `gpu_ext` lives on an isolated v3.0 R&D branch.
+4. **Honest Gaming VRAM Yield:** Replaces the invalid 312 µs TSG eviction claim with `gamemoded` / wrapper hooks invoking `llama-server` `POST /models/unload` (~150–400 ms, fallback `systemctl stop ai-gpu-router.service`), guaranteeing **0 MB** held by AI.
+5. **Deterministic CaMeL-Style Taint Security:** Any `TAINTED_EXTERNAL` chunk in context deterministically downgrades mutating intents to `RequireHumanApproval` outside the LLM.
+6. **Immutable Root Boundary:** Mutable models, skills, and memory live strictly under `/var/lib/ai-os/` — never `/opt/ai-os/`.
 
 ---
 
 ## Monorepo Layout
 
-`	ext
+```text
 ai-os-next/
 ├── Cargo.toml                 # Pure-Rust std-only workspace (zero C build deps on Day 1)
 ├── Justfile                   # Dev, test, benchmark, sysext, and bootc recipes
 ├── AGENTS.md                  # 4-tier local-first AI offloading & minimal-token contract
 ├── llms.txt                   # Compact agent-readable invariants & index
 ├── README.md                  # This file
+├── opencode.json              # OpenCode V2 project config (build agent, permissions, /ship)
+├── .opencode/
+│   └── commands/
+│       └── ship.md            # Reusable CI + docs + commit + push slash command
 ├── .github/workflows/
-│   └── ci-bootc.yml           # Zero-token CI tests + cached GHCR bootc build + Cosign signing
+│   ├── ci-bootc.yml           # Zero-token CI tests + cached GHCR bootc build + Cosign signing
+│   └── build-iso.yml          # Manual bootc-image-builder ISO/USB workflow
 ├── scripts/
 │   ├── local-ci.ps1           # 1-command zero-token local CI (Windows PowerShell)
 │   └── local-ci.sh            # 1-command zero-token local CI (Linux / shellcheck)
@@ -59,9 +64,9 @@ ai-os-next/
 │       ├── router.py
 │       ├── self_upgrade.py
 │       ├── upgrade.py
-│       └── webapp.py
-│       └── tests/             # test_ai_forge.py + module freeze enforcement
-│   └── ui/                    # Zero-external-URL Studio UI (index.html, styles.css, app.js)
+│       ├── webapp.py
+│       ├── tests/             # test_ai_forge.py + module freeze enforcement
+│       └── ui/                # Zero-external-URL Studio UI (index.html, styles.css, app.js)
 ├── crates/
 │   ├── ai-osd-core/           # Hardware topology, Intent Gate, hybrid memory RRF, Varlink RPC
 │   │   ├── lib.rs
@@ -111,25 +116,25 @@ ai-os-next/
     ├── ROADMAP.md             # Stage 0 → Stage 5 roadmap with Go/No-Go gates
     ├── adr/                   # Distilled Architecture Decision Records (001–003)
     └── research/              # Adversarial primary-source packet template
-`
+```
 
 ---
 
 ## Quickstart (Local Verification)
 
-The starter Rust workspace is intentionally **pure std-only** so it type-checks cleanly on Windows, macOS, and Linux before adding Linux-only runtime crates (	okio, zbus, 
-usqlite, landlock, ya).
+The starter Rust workspace is intentionally **pure `std`-only** so it type-checks cleanly on Windows, macOS, and Linux before adding Linux-only runtime crates (`tokio`, `zbus`, `rusqlite`, `landlock`, `aya`).
 
-`ash
+```bash
 # 1. Run 1-command zero-token local CI (Windows PowerShell)
 powershell -ExecutionPolicy Bypass -File .\scripts\local-ci.ps1
 
 # 1b. Or on Linux / macOS
 ./scripts/local-ci.sh
+
 # 2. Launch AI-OS Studio desktop app on dedicated port 8795 (guided 6-step builder, layers, radar, models, compile/recompile)
 python tools/ai-forge.py serve --port 8795 --open
 
-# Or use the Desktop shortcut AI-OS Studio.lnk (verifies /api/studio-id before opening frameless window)
+# Or use the Desktop shortcut `AI-OS Studio.lnk` (verifies /api/studio-id before opening frameless window)
 # Or inspect/run queued local tickets from CLI (decoupled; defaults to clean llama-server :8080):
 python tools/ai-forge.py list
 python tools/ai-forge.py check-policy L-01
@@ -138,23 +143,23 @@ python tools/ai-forge.py report
 
 # On a freshly installed dual-boot Bazzite (nvidia-open) Linux partition:
 bash os/scripts/bootstrap-bazzite-dualboot.sh
-`
+```
 
 See [AGENTS.md](./AGENTS.md) for the **4-tier local-first offloading ladder** (keeping routine edits, tests, and summaries on local 0.8B–9B models and reserving cloud tokens strictly for architecture, security gates, and <= 1,500-token diff escalations).
 
 On the target Linux test partition (Stage 0 → Stage 2):
 
-`ash
+```bash
 # 3. Probe real hardware (sysfs core_cpus_list + DRM connector status)
 cargo run -p ai-hw-probe -- --out-dir /run/ai-os
 
 # 4. Run live Stage 0 benchmark matrix
 python benchmarks/bench_matrix.py --manifest benchmarks/models.manifest.json
-`
+```
 
 ---
 
 ## Status
 
 - **Current Phase:** Stage 0 Scaffold Complete (v3.0 Sovereign AI-OS Microkernel + Multi-Project Repo & Report Factory).
-- **Next Gate:** Run enchmarks/bench_matrix.py on bare-metal reference hardware (i7-11800H / RTX 3060 6 GB / 16 GB RAM) and lock real SHA256 hashes in enchmarks/models.manifest.json.
+- **Next Gate:** Run `benchmarks/bench_matrix.py` on bare-metal reference hardware (i7-11800H / RTX 3060 6 GB / 16 GB RAM) and lock real SHA256 hashes in `benchmarks/models.manifest.json`.

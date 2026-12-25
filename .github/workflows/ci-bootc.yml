@@ -256,3 +256,120 @@ jobs:
               grep -q "snapshots" /usr/lib/tmpfiles.d/ai-os.conf
               echo "ALL PRE-BOOT LINUX SMOKE CHECKS PASSED"
             '
+
+  build-and-verify-iso:
+    name: Build & Headless-Boot Verify Installer ISO
+    needs: [build-bootc]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free GitHub runner disk space for ISO build
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h
+
+      - name: Install Podman, QEMU, and OVMF
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman qemu-system-x86 ovmf
+          podman --version
+          qemu-system-x86_64 --version
+
+      - name: Log in to GitHub Container Registry
+        run: |
+          printf '%s\n' "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Pull built bootc image into root Podman storage
+        run: |
+          IMAGE_REF="${{ needs.build-bootc.outputs.image_ref }}"
+          test -n "${IMAGE_REF}"
+          echo "IMAGE_REF=${IMAGE_REF}" >> "$GITHUB_ENV"
+          sudo podman pull "${IMAGE_REF}"
+          sudo podman image exists "${IMAGE_REF}"
+          printf '%s\n' "${IMAGE_REF}" > image-digest.txt
+          cat image-digest.txt
+
+      - name: Build installer ISO with bootc-image-builder
+        run: |
+          mkdir -p output
+          sudo podman run \
+            --rm \
+            --privileged \
+            --pull=newer \
+            --security-opt apparmor=unconfined \
+            --security-opt label=type:unconfined_t \
+            -v "${PWD}/output:/output" \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            quay.io/centos-bootc/bootc-image-builder:latest \
+            --type iso \
+            --local "${IMAGE_REF}"
+          test -f output/bootiso/install.iso
+          ls -lh output/bootiso/install.iso
+
+      - name: Boot-test installer ISO headlessly with QEMU + OVMF
+        run: |
+          set -euo pipefail
+          OVMF_ARGS=()
+          if [[ -f /usr/share/OVMF/OVMF_CODE_4M.fd && -f /usr/share/OVMF/OVMF_VARS_4M.fd ]]; then
+            cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/OVMF_VARS.fd
+            OVMF_ARGS=(
+              -drive "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd"
+              -drive "if=pflash,format=raw,file=/tmp/OVMF_VARS.fd"
+            )
+          elif [[ -f /usr/share/ovmf/OVMF.fd ]]; then
+            OVMF_ARGS=(-bios /usr/share/ovmf/OVMF.fd)
+          elif [[ -f /usr/share/OVMF/OVMF.fd ]]; then
+            OVMF_ARGS=(-bios /usr/share/OVMF/OVMF.fd)
+          else
+            echo "OVMF firmware not found" >&2
+            find /usr/share -maxdepth 4 -iname '*OVMF*' 2>/dev/null || true
+            exit 1
+          fi
+
+          set +e
+          timeout 240s qemu-system-x86_64 \
+            -machine q35,accel=tcg \
+            -cpu max \
+            -m 4096 \
+            -smp 2 \
+            -display none \
+            -monitor none \
+            -no-reboot \
+            -boot order=d \
+            -serial file:vm-boot.log \
+            -cdrom output/bootiso/install.iso \
+            "${OVMF_ARGS[@]}"
+          QEMU_RC=$?
+          set -e
+          echo "QEMU exit code: ${QEMU_RC}"
+
+          test -s vm-boot.log
+          if [[ "${QEMU_RC}" -ne 0 && "${QEMU_RC}" -ne 124 ]]; then
+            echo "QEMU exited unexpectedly with code ${QEMU_RC}" >&2
+            tail -n 80 vm-boot.log || true
+            exit 1
+          fi
+          if grep -Eiq 'Kernel panic|No bootable device|failed to boot' vm-boot.log; then
+            echo "Boot log contains a fatal boot error" >&2
+            tail -n 80 vm-boot.log || true
+            exit 1
+          fi
+          grep -Eiq 'Linux version|Booting Linux|kernel command line|dracut|systemd' vm-boot.log
+          echo "Headless ISO boot evidence captured in vm-boot.log"
+
+      - name: Upload ISO verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-os-iso-verification-evidence
+          path: |
+            image-digest.txt
+            vm-boot.log
+          if-no-files-found: warn
+          retention-days: 7

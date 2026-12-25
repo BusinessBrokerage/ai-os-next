@@ -1,4 +1,4 @@
-# AI-OS v2.4 — Frozen Architecture Baseline
+# AI-OS v3.0 — Frozen Architecture Baseline
 
 > Status: **FROZEN** (Baseline before Stage 0 live Linux hardware validation)
 > Reference Target: Intel Core i7-11800H / NVIDIA RTX 3060 Laptop (6,144 MB GDDR6, `sm_86`) / 16 GB DDR4-3200 / NVMe
@@ -75,7 +75,7 @@ This document locks the architectural boundaries, data structures, and IPC/secur
 
 ## 3. Freeze Rules & Explicit Exclusions
 
-- **`tools/ai_forge/` is frozen (26 modules + `__init__.py`):** No new Python modules added. It strictly acts as replaceable porcelain over the declarative manifests above. Its two internal concerns (dev task runner: `queue.py`, `engine.py`, `escalation.py`, `ledger.py`; OS Builder Studio: `layers.py`, `research_radar.py`, `model_manager.py`, `build_runner.py`, `discovery.py`, `self_upgrade.py`, `webapp.py`) are not expanded further.
+- **`tools/ai_forge/` is frozen (25 modules + `__init__.py`):** No new Python modules added. The test-enforced runtime module list is `backends.py`, `bench_db.py`, `bench_gatekeeper.py`, `bench_combinations.py`, `bench_telemetry.py`, `build_runner.py`, `cli.py`, `discovery.py`, `engine.py`, `escalation.py`, `guide.py`, `heal.py`, `judge.py`, `layers.py`, `ledger.py`, `model_manager.py`, `policy.py`, `queue.py`, `research.py`, `r4_shadow.py`, `research_radar.py`, `router.py`, `self_upgrade.py`, `upgrade.py`, and `webapp.py`. It strictly acts as replaceable porcelain over the declarative manifests above. Its two internal concerns (dev task runner: `queue.py`, `engine.py`, `escalation.py`, `ledger.py`, `policy.py`, `backends.py`, `router.py`, `heal.py`; OS Builder Studio: `layers.py`, `research_radar.py`, `model_manager.py`, `build_runner.py`, `discovery.py`, `self_upgrade.py`, `webapp.py`, `bench_db.py`, `bench_gatekeeper.py`, `bench_combinations.py`, `bench_telemetry.py`, `cli.py`, `guide.py`, `judge.py`, `research.py`, `r4_shadow.py`, `upgrade.py`) are not expanded further.
 - **Offline Studio UI:** `tools/ai_forge/ui/*` must contain zero external URLs (enforced by tests).
 - **No out-of-tree kernel forks:** `cache_ext` and `gpu_ext` are excluded from v3.0 production. Use stock mainline `bazzite-nvidia-open` (`sched_ext` `scx_lavd`, `MGLRU`, `SELinux`, `Landlock`, `composefs`).
 - **No standalone vector DB server:** Memory uses embedded SQLite (`FTS5` + `sqlite-vec`) inside `ai-osd` (Stage 1) — zero extra resident daemons on 16 GB RAM.

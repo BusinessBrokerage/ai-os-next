@@ -277,7 +277,7 @@ jobs:
       - name: Install Podman, QEMU, and OVMF
         run: |
           sudo apt-get update
-          sudo apt-get install -y podman qemu-system-x86 ovmf
+          sudo apt-get install -y podman qemu-system-x86 ovmf fuse fuse-overlayfs
           podman --version
           qemu-system-x86_64 --version
 
@@ -301,20 +301,30 @@ jobs:
 
       - name: Build installer ISO with bootc-image-builder
         run: |
+          set -euo pipefail
+          sudo modprobe fuse || true
           mkdir -p output
           printf 'FROM %s\nRUN sed -i -e "s/^ID=.*/ID=fedora/" -e "s/^VERSION_ID=.*/VERSION_ID=44/" /usr/lib/os-release\n' "${IMAGE_REF}" | sudo podman build -t localhost/aios-iso-src:ci -f - .
           IMAGE_REF="localhost/aios-iso-src:ci"
+          cat > bib-config.toml <<'EOF'
+          [customizations.kernel]
+          append = "console=tty0 console=ttyS0,115200"
+          EOF
           sudo podman run \
             --rm \
+            --cap-add=ALL \
+            --device=/dev/fuse \
             --privileged \
             --pull=newer \
             --security-opt apparmor=unconfined \
-            --security-opt label=type:unconfined_t \
+            --security-opt label=disable \
             -v "${PWD}/output:/output" \
+            -v "${PWD}/bib-config.toml:/config.toml:ro" \
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             quay.io/centos-bootc/bootc-image-builder:latest \
+            --config /config.toml \
             --type iso \
-            "${IMAGE_REF}"
+            --local "${IMAGE_REF}"
           test -s output/bootiso/install.iso
           ls -lh output/bootiso/install.iso
 

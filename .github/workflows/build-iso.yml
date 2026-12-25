@@ -56,14 +56,22 @@ jobs:
       - name: Build direct-boot USB disk image with bootc-image-builder
         run: |
           mkdir -p output
+          cat > bib-containers.conf <<'EOF'
+          [engine]
+          cgroup_manager = "cgroupfs"
+          [containers]
+          cgroups = "disabled"
+          EOF
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo docker run \
             --rm \
+            --cgroupns=host \
             --privileged \
             --security-opt apparmor=unconfined \
             --security-opt seccomp=unconfined \
             --security-opt label=disable \
             -v "${PWD}/output:/output" \
+            -v "${PWD}/bib-containers.conf:/etc/containers/containers.conf:ro" \
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             quay.io/centos-bootc/bootc-image-builder:latest \
             --type raw \

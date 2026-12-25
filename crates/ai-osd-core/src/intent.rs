@@ -162,6 +162,45 @@ pub fn is_safe_target(target: &str) -> bool {
         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'@' | b':' | b'-'))
 }
 
+/// Strict allowlist for systemd units that `ControlService` may manage.
+/// Only `aios-*`, `ai-gpu-router.service`, `ollama.service`, and `podman.socket` are permitted.
+pub fn is_allowed_service(unit: &str) -> bool {
+    if unit.is_empty() || unit.len() > 64 {
+        return false;
+    }
+    if unit.contains("..") || unit.contains('/') || unit.contains(';') || unit.contains('|') {
+        return false;
+    }
+    // aios-* prefix is allowed
+    if unit.starts_with("aios-") {
+        return unit
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'));
+    }
+    // Exact-match named services
+    matches!(
+        unit,
+        "ai-gpu-router.service" | "ollama.service" | "podman.socket"
+    )
+}
+
+/// Returns true if a path is inside the scoped read/write jail.
+/// Allowed roots: `/var/home`, `/var/lib/aios`, `/tmp/aios-test` (tests only).
+pub fn is_scoped_path(path: &str) -> bool {
+    let normalized = path.replace('\\', "/");
+    // Reject traversal and absolute escapes
+    if normalized.contains("..") {
+        return false;
+    }
+    // Must be absolute and start with an allowed root
+    normalized.starts_with("/var/home/")
+        || normalized.starts_with("/var/lib/aios/")
+        || normalized.starts_with("/tmp/aios-test/")
+        || normalized == "/var/home"
+        || normalized == "/var/lib/aios"
+        || normalized == "/tmp/aios-test"
+}
+
 /// Central deterministic safety shutter guarding all OS mutations.
 #[derive(Debug, Clone)]
 pub struct IntentGate {

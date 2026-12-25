@@ -14,6 +14,12 @@ extern "C" {
 #define AIOS_METHOD_PROBE_HARDWARE  "org.aios.Engine.ProbeHardware"
 #define AIOS_METHOD_EVALUATE_INTENT "org.aios.Engine.EvaluateIntent"
 #define AIOS_METHOD_YIELD_VRAM      "org.aios.Engine.YieldVramForGame"
+#define AIOS_METHOD_SELECT_INFERENCE_PLAN "org.aios.Engine.SelectInferencePlan"
+#define AIOS_METHOD_SYSTEM_STATUS   "org.aios.Engine.SystemStatus"
+#define AIOS_METHOD_CONTROL_SERVICE "org.aios.Engine.ControlService"
+#define AIOS_METHOD_LIST_CONTAINERS "org.aios.Engine.ListContainers"
+#define AIOS_METHOD_SCOPED_READ_FILE "org.aios.Engine.ScopedReadFile"
+#define AIOS_METHOD_SCOPED_WRITE_FILE "org.aios.Engine.ScopedWriteFile"
 
 typedef enum {
     AIOS_PRIORITY_BACKGROUND = 1,

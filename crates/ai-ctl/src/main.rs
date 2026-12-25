@@ -7,6 +7,11 @@ use ai_osd_core::hardware::{
 };
 use ai_osd_core::intent::{IntentGate, IntentRequest, IntentVerb, TrustLevel};
 use ai_osd_core::protocol::{format_response_json, RpcMethod, DEFAULT_SOCKET_PATH};
+#[cfg(unix)]
+use std::io::Write;
+
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
 
 fn probe_reference_profile(external: bool, battery: bool) -> HardwareProfile {
     let entries = [
@@ -206,10 +211,155 @@ fn main() {
                 format_response_json(RpcMethod::EvaluateIntent, true, &payload)
             );
         }
+        "system-status" => {
+            let payload = call_daemon(RpcMethod::SystemStatus.as_str(), "{}");
+            match payload {
+                Ok(p) => println!("{}", p),
+                Err(e) => {
+                    eprintln!("daemon error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        "control-service" => {
+            if args.len() < 3 {
+                eprintln!("usage: ai-ctl control-service <verb> <unit> [--tainted]");
+                std::process::exit(2);
+            }
+            let verb = &args[1];
+            let unit = &args[2];
+            let tainted = args.iter().any(|a| a == "--tainted");
+            let params = format!(
+                "{{\"verb\":\"{}\",\"unit\":\"{}\",\"tainted\":{}}}",
+                json_escape(verb),
+                json_escape(unit),
+                tainted
+            );
+            let payload = call_daemon(RpcMethod::ControlService.as_str(), &params);
+            match payload {
+                Ok(p) => println!("{}", p),
+                Err(e) => {
+                    eprintln!("daemon error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        "list-containers" => {
+            let payload = call_daemon(RpcMethod::ListContainers.as_str(), "{}");
+            match payload {
+                Ok(p) => println!("{}", p),
+                Err(e) => {
+                    eprintln!("daemon error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        "scoped-read" => {
+            if args.len() < 2 {
+                eprintln!("usage: ai-ctl scoped-read <path>");
+                std::process::exit(2);
+            }
+            let path = &args[1];
+            let params = format!("{{\"path\":\"{}\"}}", json_escape(path));
+            let payload = call_daemon(RpcMethod::ScopedReadFile.as_str(), &params);
+            match payload {
+                Ok(p) => println!("{}", p),
+                Err(e) => {
+                    eprintln!("daemon error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        "scoped-write" => {
+            if args.len() < 3 {
+                eprintln!("usage: ai-ctl scoped-write <path> <content>");
+                std::process::exit(2);
+            }
+            let path = &args[1];
+            let content = &args[2];
+            let params = format!(
+                "{{\"path\":\"{}\",\"content\":\"{}\"}}",
+                json_escape(path),
+                json_escape(content)
+            );
+            let payload = call_daemon(RpcMethod::ScopedWriteFile.as_str(), &params);
+            match payload {
+                Ok(p) => println!("{}", p),
+                Err(e) => {
+                    eprintln!("daemon error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         other => {
-            eprintln!("unknown command: {other}\ncommands: status | probe [--external-monitor] [--battery] | preset [--external-monitor] [--battery] | psi [--sample <text>] | thermal [--cpu <c>] [--gpu <c>] [--battery] | plan-inference [--difficulty reflex|standard|architectural|long] [--context <hint>] [--external-monitor] [--battery] | eval <verb> <target> [--tainted]");
+            eprintln!("unknown command: {other}\ncommands: status | probe [--external-monitor] [--battery] | preset [--external-monitor] [--battery] | psi [--sample <text>] | thermal [--cpu <c>] [--gpu <c>] [--battery] | plan-inference [--difficulty reflex|standard|architectural|long] [--context <hint>] [--external-monitor] [--battery] | eval <verb> <target> [--tainted] | system-status | control-service <verb> <unit> [--tainted] | list-containers | scoped-read <path> | scoped-write <path> <content>");
             std::process::exit(2);
         }
+    }
+}
+
+/// Escapes a string for safe embedding inside a JSON string literal.
+fn json_escape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Calls the running `ai-osd` daemon over the AF_UNIX socket (Unix only),
+/// falling back to local stdio invocation when the socket is unavailable.
+fn call_daemon(method: &str, params_json: &str) -> Result<String, String> {
+    #[cfg(unix)]
+    {
+        let socket_path = DEFAULT_SOCKET_PATH;
+        if std::path::Path::new(socket_path).exists() {
+            match UnixStream::connect(socket_path) {
+                Ok(mut stream) => {
+                    let req = format!("{{\"method\":\"{}\",\"priority\":2,\"params\":{}}}\n", method, params_json);
+                    stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+                    let mut reader = std::io::BufReader::new(stream);
+                    let mut line = String::new();
+                    reader.read_line(&mut line).map_err(|e| e.to_string())?;
+                    return Ok(line.trim().to_string());
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    call_stdio_fallback(method, params_json)
+}
+
+/// Fallback: invoke `ai-osd --serve-stdio` when the socket is not available.
+fn call_stdio_fallback(method: &str, params_json: &str) -> Result<String, String> {
+    let req = format!("{{\"method\":\"{}\",\"priority\":2,\"params\":{}}}\n", method, params_json);
+    let output = std::process::Command::new("ai-osd")
+        .arg("--serve-stdio")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            if let Some(mut stdin) = child.stdin.take() {
+                stdin.write_all(req.as_bytes()).ok();
+            }
+            child.wait_with_output()
+        })
+        .map_err(|e| e.to_string())?;
+    if output.status.success() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        Ok(stdout.lines().next().unwrap_or("").trim().to_string())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        Err(format!("ai-osd --serve-stdio failed: {stderr}"))
     }
 }
 

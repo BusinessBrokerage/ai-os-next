@@ -365,17 +365,25 @@ jobs:
           [customizations.kernel]
           append = "console=tty0 console=ttyS0,115200"
           EOF
+          cat > bib-containers.conf <<'EOF'
+          [engine]
+          cgroup_manager = "cgroupfs"
+          [containers]
+          cgroups = "disabled"
+          EOF
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
           BIB_RC=0
           sudo docker run \
             --rm \
+            --cgroupns=host \
             --privileged \
             --security-opt apparmor=unconfined \
             --security-opt seccomp=unconfined \
             --security-opt label=disable \
             -v "${PWD}/output:/output" \
             -v "${PWD}/bib-config.toml:/config.toml:ro" \
+            -v "${PWD}/bib-containers.conf:/etc/containers/containers.conf:ro" \
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             quay.io/centos-bootc/bootc-image-builder:latest \
             --config /config.toml \

@@ -75,14 +75,13 @@ pub fn solve_qubo_bifurcation(qubo: &Qubo, max_iter: usize, dt: f64, gamma: f64)
             p[i] += dt * gamma * x[i] * (1.0 - x[i] * x[i]);
             x[i] += dt * p[i];
             // Clamp to [0, 1]
-            if x[i] < 0.0 { x[i] = 0.0; }
-            if x[i] > 1.0 { x[i] = 1.0; }
+            x[i] = x[i].clamp(0.0, 1.0);
         }
 
         // Early stopping: check if converged to binary
         let mut all_binary = true;
-        for i in 0..n {
-            if x[i] > 0.01 && x[i] < 0.99 {
+        for xi in x.iter().take(n) {
+            if *xi > 0.01 && *xi < 0.99 {
                 all_binary = false;
                 break;
             }
@@ -92,8 +91,8 @@ pub fn solve_qubo_bifurcation(qubo: &Qubo, max_iter: usize, dt: f64, gamma: f64)
 
     // Project to binary
     let mut xb: Vec<u8> = vec![0; n];
-    for i in 0..n {
-        xb[i] = if x[i] >= 0.5 { 1 } else { 0 };
+    for (xi, xbi) in x.iter().zip(xb.iter_mut()) {
+        *xbi = if *xi >= 0.5 { 1 } else { 0 };
     }
     let energy = qubo.evaluate(&xb);
 

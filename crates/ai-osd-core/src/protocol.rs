@@ -11,6 +11,11 @@ pub enum RpcMethod {
     EvaluateIntent,
     YieldVramForGame,
     SelectInferencePlan,
+    SystemStatus,
+    ControlService,
+    ListContainers,
+    ScopedReadFile,
+    ScopedWriteFile,
 }
 
 impl RpcMethod {
@@ -21,6 +26,11 @@ impl RpcMethod {
             Self::EvaluateIntent => "org.aios.Engine.EvaluateIntent",
             Self::YieldVramForGame => "org.aios.Engine.YieldVramForGame",
             Self::SelectInferencePlan => "org.aios.Engine.SelectInferencePlan",
+            Self::SystemStatus => "org.aios.Engine.SystemStatus",
+            Self::ControlService => "org.aios.Engine.ControlService",
+            Self::ListContainers => "org.aios.Engine.ListContainers",
+            Self::ScopedReadFile => "org.aios.Engine.ScopedReadFile",
+            Self::ScopedWriteFile => "org.aios.Engine.ScopedWriteFile",
         }
     }
 }

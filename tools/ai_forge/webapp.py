@@ -1124,7 +1124,7 @@ def _build_doctor_report(root: pathlib.Path, pair: dict[str, Any] | None = None)
 
     # 4. Local AI routers (:8080 / :8081)
     if pair is None:
-        pair = _get_gateway_pair(timeout_s=0.3)
+        pair = probe_gateway_pair(timeout_s=0.3)
     gpu_healthy = bool(pair["gpu"]["healthy"])
     cpu_healthy = bool(pair["cpu"]["healthy"])
     checks.append(

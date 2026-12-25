@@ -424,14 +424,6 @@ class TestAiForge(unittest.TestCase):
         )
 
     def test_offline_ui_elements_and_neural_telemetry_transitions(self) -> None:
-        for oid in ("059", "065", "066", "067", "072"):
-            self.assertEqual(
-                voice_dims[oid],
-                "planned",
-                f"Voice ticket {oid} must have dimension 'planned', got {voice_dims[oid]!r}",
-            )
-
-    def test_offline_ui_elements_and_neural_telemetry_transitions(self) -> None:
         import urllib.error
         import urllib.request
 
@@ -1917,7 +1909,7 @@ def test_supervisor_efficiency_and_routing(self):
         )
         root = Path(td)
         engine = ForgeEngine(root)
-        pair = _get_gateway_pair(timeout_s=0.3)
+        pair = probe_gateway_pair(timeout_s=0.3)
         route_stats = engine.ledger.learning_summary().get("route_stats")
         for ticket in engine.queue.next_local_pending(2):
             rec = recommend_route_for_ticket(

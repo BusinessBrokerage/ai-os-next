@@ -1,4 +1,4 @@
-# AI-OS v3.0 — Sovereign AI-OS Microkernel + Multi-Project Repo & Report Factory
+# AI-OS v3.0 — Sovereign AI-Native OS Microkernel & Multi-Project Factory
 
 > **Concept-to-Product Monorepo:** Immutable Linux (`bootc` + `ublue-os/bazzite-nvidia-open`), single-binary Rust control plane (`ai-osd`), `llama.cpp` Router Mode (`:8080` GPU / `:8081` CPU), streaming offline voice (`sherpa-onnx` + `Kokoro-82M`/`Piper`), decoupled Wayland HUD (`Hyprland` + `Quickshell`) over Varlink-style Unix socket, plus a Beginner-Friendly Multi-Project Repo & Report Factory (`tools/ai_forge`, port 8795).
 

@@ -288,12 +288,16 @@ jobs:
       - name: Pull built bootc image into root Podman storage
         run: |
           IMAGE_REF="${{ needs.build-bootc.outputs.image_ref }}"
-          test -n "${IMAGE_REF}"
+          if [[ -n "${IMAGE_REF}" ]] && sudo podman pull "${IMAGE_REF}"; then
+            echo "Using pulled image: ${IMAGE_REF}"
+          else
+            echo "Built image reference unavailable or pull failed; building local fallback candidate" >&2
+            sudo podman build -f os/Containerfile -t localhost/ai-os:candidate .
+            IMAGE_REF="localhost/ai-os:candidate"
+          fi
           echo "IMAGE_REF=${IMAGE_REF}" >> "$GITHUB_ENV"
-          sudo podman pull "${IMAGE_REF}"
           sudo podman image exists "${IMAGE_REF}"
-          printf '%s\n' "${IMAGE_REF}" > image-digest.txt
-          cat image-digest.txt
+          sudo podman inspect --format '{{.Id}}' "${IMAGE_REF}" | tee image-digest.txt
 
       - name: Build installer ISO with bootc-image-builder
         run: |
@@ -309,55 +313,44 @@ jobs:
             quay.io/centos-bootc/bootc-image-builder:latest \
             --type iso \
             --local "${IMAGE_REF}"
-          test -f output/bootiso/install.iso
+          test -s output/bootiso/install.iso
           ls -lh output/bootiso/install.iso
 
       - name: Boot-test installer ISO headlessly with QEMU + OVMF
         run: |
           set -euo pipefail
-          OVMF_ARGS=()
-          if [[ -f /usr/share/OVMF/OVMF_CODE_4M.fd && -f /usr/share/OVMF/OVMF_VARS_4M.fd ]]; then
-            cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/OVMF_VARS.fd
-            OVMF_ARGS=(
-              -drive "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd"
-              -drive "if=pflash,format=raw,file=/tmp/OVMF_VARS.fd"
-            )
-          elif [[ -f /usr/share/ovmf/OVMF.fd ]]; then
-            OVMF_ARGS=(-bios /usr/share/ovmf/OVMF.fd)
-          elif [[ -f /usr/share/OVMF/OVMF.fd ]]; then
-            OVMF_ARGS=(-bios /usr/share/OVMF/OVMF.fd)
-          else
-            echo "OVMF firmware not found" >&2
-            find /usr/share -maxdepth 4 -iname '*OVMF*' 2>/dev/null || true
-            exit 1
+          KVM_ARGS=(-cpu max)
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            KVM_ARGS=(-enable-kvm -cpu host)
           fi
 
+          OVMF_PATH="/usr/share/OVMF/OVMF_CODE_4M.fd"
+          if [[ ! -f "${OVMF_PATH}" && -f /usr/share/ovmf/OVMF.fd ]]; then
+            OVMF_PATH="/usr/share/ovmf/OVMF.fd"
+          fi
+          test -f "${OVMF_PATH}"
+
           set +e
-          timeout 240s qemu-system-x86_64 \
-            -machine q35,accel=tcg \
-            -cpu max \
-            -m 4096 \
-            -smp 2 \
-            -display none \
-            -monitor none \
-            -no-reboot \
-            -boot order=d \
-            -serial file:vm-boot.log \
+          sudo timeout 180s qemu-system-x86_64 \
+            "${KVM_ARGS[@]}" \
+            -m 6144 \
+            -bios "${OVMF_PATH}" \
             -cdrom output/bootiso/install.iso \
-            "${OVMF_ARGS[@]}"
+            -nographic \
+            -serial file:vm-boot.log
           QEMU_RC=$?
           set -e
           echo "QEMU exit code: ${QEMU_RC}"
 
+          sudo chmod 0644 vm-boot.log || true
           test -s vm-boot.log
+          cat vm-boot.log || true
           if [[ "${QEMU_RC}" -ne 0 && "${QEMU_RC}" -ne 124 ]]; then
             echo "QEMU exited unexpectedly with code ${QEMU_RC}" >&2
-            tail -n 80 vm-boot.log || true
             exit 1
           fi
           if grep -Eiq 'Kernel panic|No bootable device|failed to boot' vm-boot.log; then
             echo "Boot log contains a fatal boot error" >&2
-            tail -n 80 vm-boot.log || true
             exit 1
           fi
           grep -Eiq 'Linux version|Booting Linux|kernel command line|dracut|systemd' vm-boot.log

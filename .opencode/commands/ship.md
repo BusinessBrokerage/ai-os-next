@@ -10,4 +10,4 @@ agent: build
    - In `docs/ARCHITECTURE.md` §3: align the documented `tools/ai_forge/` module list with `tools/ai_forge/tests/test_ai_forge.py` (25 modules + `__init__.py`).
 3. Ensure `test_out.txt`, `test_output.txt`, `test_results.txt`, and `test_sum.txt` remain removed and `.gitignore` ignores `test_*.txt` (LF only).
 4. Run `powershell -ExecutionPolicy Bypass -File .\scripts\local-ci.ps1` until 100% pass.
-5. Stage all changes (`git add -A`), commit with `chore(ci): add bootc ISO verification, sync v3.0 docs, and add OpenCode config`, push `git push origin main`, and run `gh run list --limit 3` if `gh` is available (otherwise report the pushed SHA).
+5. Stage all changes (`git add -A`), commit with `git commit -m "chore(ci): align bootc ISO QEMU check and finalize v3.0 docs"`, push with `git push origin main`, and run `gh run list --limit 3` (or `& "C:\Program Files\GitHub CLI\gh.exe" run list --limit 3` if `gh` is not on PATH; report the pushed SHA if unauthenticated).

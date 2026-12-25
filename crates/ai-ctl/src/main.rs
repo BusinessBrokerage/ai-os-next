@@ -8,7 +8,7 @@ use ai_osd_core::hardware::{
 use ai_osd_core::intent::{IntentGate, IntentRequest, IntentVerb, TrustLevel};
 use ai_osd_core::protocol::{format_response_json, RpcMethod, DEFAULT_SOCKET_PATH};
 #[cfg(unix)]
-use std::io::Write;
+use std::io::{BufRead, Write};
 
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;

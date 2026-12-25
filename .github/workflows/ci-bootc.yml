@@ -186,7 +186,7 @@ jobs:
   smoke-test-container:
     name: Live Pre-Boot Linux Container Smoke Test
     needs: [detect-changes, build-bootc]
-    if: always() && !cancelled() && (needs.build-bootc.result == 'success' || needs.build-bootc.result == 'skipped')
+    if: always() && !cancelled() && needs.detect-changes.result == 'success' && (needs.build-bootc.result == 'success' || (needs.build-bootc.result == 'skipped' && needs.detect-changes.outputs.image_ref != ''))
     runs-on: ubuntu-latest
     env:
       IMAGE_REF: ${{ needs.build-bootc.outputs.image_ref || needs.detect-changes.outputs.image_ref }}
@@ -312,7 +312,7 @@ jobs:
   build-and-verify-iso:
     name: Build & Headless-Boot Verify Installer ISO
     needs: [detect-changes, build-bootc]
-    if: always() && !cancelled() && (needs.build-bootc.result == 'success' || needs.build-bootc.result == 'skipped')
+    if: always() && !cancelled() && needs.detect-changes.result == 'success' && (needs.build-bootc.result == 'success' || (needs.build-bootc.result == 'skipped' && needs.detect-changes.outputs.image_ref != ''))
     runs-on: ubuntu-latest
     env:
       IMAGE_REF: ${{ needs.build-bootc.outputs.image_ref || needs.detect-changes.outputs.image_ref }}

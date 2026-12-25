@@ -264,12 +264,11 @@ while ([string]$runInfo.status -ne "completed") {
             $baselineFastPath = Test-FastPathRun -Jobs $jobs
         }
         $line = Format-ProgressLine -Jobs $jobs -RunInfo $runInfo -BaselineSeconds $baselineSeconds
-        $padding = ""
-        if ($line.Length -lt $lastLineLength) {
-            $padding = " " * ($lastLineLength - $line.Length)
-        }
+        try { $maxWidth = [Math]::Max(40, [int]$Host.UI.RawUI.WindowSize.Width - 2) } catch { $maxWidth = 80 }
+        if ($line.Length -gt $maxWidth) { $line = $line.Substring(0, $maxWidth) }
+        $padding = " " * ($maxWidth - $line.Length)
         Write-Host -NoNewline ("`r" + $line + $padding)
-        $lastLineLength = $line.Length
+        $lastLineLength = $maxWidth
         Start-Sleep -Seconds $PollSec
         $runInfo = Get-RunInfo -Id $RunId
     }

@@ -248,7 +248,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "supervise":
         # Supervisor loop: classify tickets and run via per-task model assignment
         from .policy import score_task_complexity, classify_task_type, recommend_route_for_ticket
-        from .engine import ForgeEngine
         root = pathlib.Path(__file__).resolve().parents[2]
         engine = ForgeEngine(root)
         pair = __import__('__main__').__dict__.get('_get_gateway_pair', lambda: {'gpu': {'healthy': True}, 'cpu': {'healthy': True}})()

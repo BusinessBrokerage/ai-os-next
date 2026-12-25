@@ -1111,17 +1111,160 @@ class ForgeEngine:
 
         return results
 
-    def run_batch(
-        self, limit: int, backend: Any, apply_changes: bool = True
-    ) -> list[dict[str, Any]]:
-        if limit < 1 or limit > MAX_BATCH_SIZE:
-            raise ValueError(f"batch limit must be between 1 and {MAX_BATCH_SIZE}, got {limit}")
 
-        results: list[dict[str, Any]] = []
-        pending = self.queue.next_local_pending(limit)
-        for ticket in pending:
-            outcome = self.run_ticket(ticket.id, backend, apply_changes=apply_changes)
-            results.append(outcome)
-            if outcome.get("status") == "backend_offline":
-                break
-        return results
+# ── ADA-edit modes ──────────────────────────────────────────────────────────
+
+ADAEDIT_TOKEN_THRESHOLD = 300
+
+
+def choose_adaedit_mode(estimated_tokens: int) -> str:
+    """Choose ADA-edit mode by estimated token count.
+
+    Returns ``"full_rewrite`` when estimated_tokens < 300 (small enough to
+    rewrite the whole file in one fenced block), otherwise
+    ``"anchored_search_replace`` which uses ``<<<<<<< SEARCH`` /
+    ``>>>>>>> REPLACE`` blocks for targeted anchored edits.
+    """
+    if estimated_tokens < ADAEDIT_TOKEN_THRESHOLD:
+        return "full_rewrite"
+    return "anchored_search_replace"
+
+
+def apply_adaedit_payload(payload: str, original_text: str) -> str:
+    """Apply an ADA-edit payload to original text with an ``ast.parse`` preflight.
+
+    Supports two modes detected from the payload format:
+
+    * ``full_rewrite`` — payload is the complete new file content (possibly
+      wrapped in a fenced code block). The whole file is replaced.
+    * ``anchored_search_replace`` — payload contains one or more
+      ``<<<<<<< SEARCH`` / ``>>>>>>> REPLACE`` / ``=======`` anchored edit
+      blocks. Each block replaces the SEARCH text with the REPLACE text.
+
+    Before applying, the result is validated with ``ast.parse`` (when it looks
+    like Python) to guarantee syntactic correctness. Returns the new text.
+    Raises ``ValueError`` if the payload is malformed or the result fails
+    preflight validation.
+    """
+    import ast
+
+    cleaned = payload.strip()
+
+    # Extract content from a fenced code block if present
+    fence_match = re.match(r"^```(?:\w+)?\n(.*?)\n```\s*$", cleaned, re.DOTALL)
+    if fence_match:
+        cleaned = fence_match.group(1)
+
+    if "<<<<<<< SEARCH" in cleaned:
+        # Anchored search/replace mode
+        blocks = _parse_adaedit_blocks(cleaned)
+        result = original_text
+        for search_text, replace_text in blocks:
+            if search_text not in result:
+                raise ValueError(
+                    f"ADA-edit SEARCH block not found in current file: "
+                    f"{search_text[:80]!r}"
+                )
+            result = result.replace(search_text, replace_text, 1)
+    else:
+        # Full rewrite mode
+        result = cleaned
+
+    # Normalize line endings to LF
+    result = result.replace("\r\n", "\n").replace("\r", "\n")
+    if not result.endswith("\n"):
+        result += "\n"
+
+    # ast.parse preflight for Python files
+    try:
+        compile(result, "<adaedit>", "exec")
+    except SyntaxError as exc:
+        raise ValueError(f"ADA-edit result fails Python syntax preflight: {exc}") from exc
+
+    return result
+
+
+def _parse_adaedit_blocks(payload: str) -> list[tuple[str, str]]:
+    """Parse ``<<<<<<< SEARCH`` / ``=======`` / ``>>>>>>> REPLACE`` blocks."""
+    blocks: list[tuple[str, str]] = []
+    lines = payload.splitlines(keepends=True)
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.strip() == "<<<<<<< SEARCH":
+            i += 1
+            search_lines: list[str] = []
+            while i < len(lines) and lines[i].strip() not in ("=======", ">>>>>>> REPLACE"):
+                search_lines.append(lines[i])
+                i += 1
+            if i >= len(lines) or lines[i].strip() != "=======":
+                raise ValueError("Malformed ADA-edit block: missing ======= separator")
+            i += 1  # skip =======
+            replace_lines: list[str] = []
+            while i < len(lines) and lines[i].strip() != ">>>>>>> REPLACE":
+                replace_lines.append(lines[i])
+                i += 1
+            if i >= len(lines):
+                raise ValueError("Malformed ADA-edit block: missing >>>>>>> REPLACE")
+            i += 1  # skip >>>>>>> REPLACE
+            blocks.append(("".join(search_lines), "".join(replace_lines)))
+        else:
+            i += 1
+    if not blocks:
+        raise ValueError("No valid <<<<<<< SEARCH / >>>>>>> REPLACE blocks found")
+    return blocks
+
+
+# ── Cargo JSON diagnostics slicing ──────────────────────────────────────────
+
+def slice_cargo_json_diagnostics(json_text: str) -> list[dict[str, Any]]:
+    """Extract clean, human-readable error slices from ``cargo check --message-format=json`` output.
+
+    Parses each JSON message line and returns a list of diagnostics with:
+    ``level`` (error/warning/note), ``message`` (rendered message), and
+    ``spans`` (file, line, column, and the exact source line text).
+
+    Only messages with ``reason`` in {``compiler-message``} and
+    ``level`` in {``error``, ``warning``} are included. Returns an empty list
+    if no parseable diagnostics are found.
+    """
+    diagnostics: list[dict[str, Any]] = []
+    for line in json_text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(msg, dict):
+            continue
+        if msg.get("reason") != "compiler-message":
+            continue
+        level = str(msg.get("level", ""))
+        if level not in ("error", "warning"):
+            continue
+        rendered = msg.get("rendered") or {}
+        spans = rendered.get("spans") or []
+        span_list: list[dict[str, Any]] = []
+        for span in spans:
+            span_list.append(
+                {
+                    "file": str(span.get("file_name", "")),
+                    "line_start": int(span.get("line_start", 0)),
+                    "line_end": int(span.get("line_end", 0)),
+                    "col_start": int(span.get("col_start", 0)),
+                    "col_end": int(span.get("col_end", 0)),
+                    "label": str(span.get("label", "")),
+                    "text": str(span.get("text", "")),
+                }
+            )
+        diagnostics.append(
+            {
+                "level": level,
+                "message": str(rendered.get("message", msg.get("message", ""))),
+                "code": str(msg.get("code", {}).get("code", "") or ""),
+                "spans": span_list,
+            }
+        )
+    return diagnostics

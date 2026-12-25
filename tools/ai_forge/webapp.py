@@ -20,8 +20,17 @@ from urllib.parse import parse_qs, urlparse
 
 from .backends import DryRunBackend, LocalGatewayBackend, is_gpu_lease_active, probe_gateway_pair
 from .build_runner import JobManager, detect_host_capabilities
-from .discovery import RepoDiscovery
-from .engine import ForgeEngine
+from .discovery import (
+    RepoDiscovery,
+    DEFAULT_PROJECT_SLUG,
+    PROJECTS_DIR,
+    PROJECT_MANIFEST,
+    list_workspaces,
+    load_project,
+    write_project_manifest,
+)
+from .engine import ForgeEngine, choose_adaedit_mode, apply_adaedit_payload, slice_cargo_json_diagnostics
+from .guide import explain_vram_budget, explain_scam_shield, explain_one_click_undo, explain_health_checks
 from .layers import LayerSpec, ProfileManager, render_containerfile, validate_layers
 from .model_manager import ModelManager
 from .policy import (
@@ -32,7 +41,7 @@ from .policy import (
     validate_endpoint,
     validate_ticket_for_local,
 )
-from .queue import TaskTicket
+from .queue import TaskTicket, TaskQueue, DEFAULT_PROJECT_SLUG as QUEUE_DEFAULT_SLUG
 from .research_radar import ResearchRadar
 from .self_upgrade import SelfUpgrader
 
@@ -1025,6 +1034,242 @@ def _build_telemetry(
         "nodes": nodes,
         "edges": edges,
     }
+
+
+def _build_doctor_report(root: pathlib.Path, pair: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Beginner System Doctor — plain-English health checks with 1-click fix commands."""
+    checks: list[dict[str, Any]] = []
+
+    # 1. Git / GitHub
+    git_ok = False
+    git_detail = "Not configured"
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        git_ok = res.returncode == 0
+        git_detail = "Git repository detected" if git_ok else "Not a Git repository"
+    except (OSError, subprocess.SubprocessError):
+        git_detail = "Git not available"
+    checks.append(
+        {
+            "id": "git",
+            "title": "Git & GitHub",
+            "ok": git_ok,
+            "summary": git_detail,
+            "fix_command": 'git config --global user.name "Your Name" && git config --global user.email "you@example.com"',
+            "plain_english": "Git tracks your changes locally. GitHub backs them up to the cloud so you never lose work.",
+        }
+    )
+
+    # 2. Rust / Python CI
+    ci_ok = False
+    ci_detail = "Not run yet"
+    try:
+        if os.name == "nt":
+            res = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                 str(root / "scripts" / "local-ci.ps1")],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=180,
+                check=False,
+            )
+        else:
+            res = subprocess.run(
+                ["sh", str(root / "scripts" / "local-ci.sh")],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=180,
+                check=False,
+            )
+        ci_ok = res.returncode == 0
+        ci_detail = "All local CI checks passed" if ci_ok else f"CI failed (exit {res.returncode})"
+    except (OSError, subprocess.SubprocessError, subprocess.TimeoutExpired) as exc:
+        ci_detail = f"CI could not run: {exc}"
+    checks.append(
+        {
+            "id": "rust-ci",
+            "title": "Rust / Python CI",
+            "ok": ci_ok,
+            "summary": ci_detail,
+            "fix_command": "powershell -ExecutionPolicy Bypass -File scripts\\local-ci.ps1",
+            "plain_english": "Local CI compiles the Rust engine and runs Python tests using zero cloud tokens.",
+        }
+    )
+
+    # 3. VRAM & RAM budgets
+    host_info = detect_host_capabilities() or {}
+    vram_mb = int(host_info.get("vram_mb", 6144))
+    ram_mb = int(host_info.get("ram_mb", 16384))
+    vram_ok = vram_mb <= 6144  # RTX 3060 6 GB
+    ram_ok = ram_mb <= 13500   # 13.5 GB ceiling
+    checks.append(
+        {
+            "id": "vram",
+            "title": "VRAM & RAM Budgets",
+            "ok": vram_ok and ram_ok,
+            "summary": f"{vram_mb} MB VRAM detected (cap: 5,300 MB internal / 4,800 MB external); {ram_mb} MB RAM (ceiling: 13.5 GB)",
+            "fix_command": None,
+            "plain_english": "Your RTX 3060 has 6 GB graphics memory. AI-OS keeps the GPU model under 5,300 MB and total system memory under 13.5 GB — only one GPU model runs at a time.",
+        }
+    )
+
+    # 4. Local AI routers (:8080 / :8081)
+    if pair is None:
+        pair = _get_gateway_pair(timeout_s=0.3)
+    gpu_healthy = bool(pair["gpu"]["healthy"])
+    cpu_healthy = bool(pair["cpu"]["healthy"])
+    checks.append(
+        {
+            "id": "routers",
+            "title": "Local AI Routers (:8080 / :8081)",
+            "ok": gpu_healthy or cpu_healthy,
+            "summary": f"GPU router :8080 {'healthy' if gpu_healthy else 'offline'}; CPU router :8081 {'healthy' if cpu_healthy else 'offline'}",
+            "fix_command": "Start llama-server on :8080 and :8081, then click Auto-Detect in Studio.",
+            "plain_english": "The GPU router (:8080) runs Qwen3.5-4B for complex tasks. The CPU router (:8081) runs LFM3-1.7B using 0 MB VRAM for simple tasks.",
+        }
+    )
+
+    # 5. Podman / Docling reports
+    docling_ok = False
+    docling_detail = "Not checked"
+    try:
+        ctl_script = root / "workstation" / "ai-os-workstation-ctl.sh"
+        if ctl_script.exists():
+            docling_ok = True
+            docling_detail = "workstation ctl script present"
+        else:
+            docling_detail = "workstation ctl script missing"
+    except (OSError,):
+        docling_detail = "workstation check failed"
+    checks.append(
+        {
+            "id": "docling",
+            "title": "Docling & Reports (:5001 / :3000)",
+            "ok": docling_ok,
+            "summary": docling_detail,
+            "fix_command": "workstation\\ai-os-workstation-ctl.sh --dry-run",
+            "plain_english": "Docling converts PDFs to structured reports on port :5001. Open WebUI serves report rooms on :3000, saving to /var/lib/ai-os/reports.",
+        }
+    )
+
+    all_ok = all(c["ok"] for c in checks)
+    return {
+        "ok": all_ok,
+        "checks": checks,
+        "vram_cap_internal_mb": 5300,
+        "vram_cap_external_mb": 4800,
+        "ram_ceiling_mb": 13500,
+        "plain_summary": "System is healthy." if all_ok else "Some checks need attention — click each fix command to resolve.",
+    }
+
+
+
+def _build_pipeline_report(root: pathlib.Path) -> dict[str, Any]:
+    """Local-First + MCP Pipeline Advisor report."""
+    pair = {"gpu": {"healthy": False, "detail": "offline"}, "cpu": {"healthy": False, "detail": "offline"}}
+    try:
+        from .backends import probe_gateway_pair
+        pair = probe_gateway_pair(
+            gpu_endpoint="http://127.0.0.1:12349/v1/chat/completions",
+            gpu_model="qwen3.5-4b-mtp@q4_k_m",
+            cpu_endpoint="http://127.0.0.1:8081/v1/chat/completions",
+            cpu_model="LFM3-1.7B-Q4_K_M",
+            timeout_s=0.3,
+        )
+    except Exception:
+        pass
+    gpu_healthy = bool(pair.get("gpu", {}).get("healthy", False))
+    cpu_healthy = bool(pair.get("cpu", {}).get("healthy", False))
+    if gpu_healthy and cpu_healthy:
+        recommended = "gpu_gateway"
+        reason = "Both GPU (:8080) and CPU (:8081) routers healthy; GPU preferred for complex tasks."
+    elif cpu_healthy:
+        recommended = "cpu_router"
+        reason = "CPU router (:8081) healthy; GPU offline. Use CPU for simple tasks."
+    elif gpu_healthy:
+        recommended = "gpu_gateway"
+        reason = "GPU router (:8080) healthy; CPU offline."
+    else:
+        recommended = "dry_run"
+        reason = "No local AI routers available; use dry-run mode."
+    return {
+        "ok": True,
+        "recommended_pipeline": recommended,
+        "reason": reason,
+        "routers": {
+            "gpu_gateway": {"port": 8080, "healthy": gpu_healthy, "endpoint": "http://127.0.0.1:8080/v1"},
+            "cpu_router": {"port": 8081, "healthy": cpu_healthy, "endpoint": "http://127.0.0.1:8081/v1"},
+        },
+        "mcp_toggles": {
+            "local_first": True,
+            "cloud_escalation": False,
+            "knowledge_packs": True,
+        },
+        "plain_summary": reason,
+    }
+def _run_workstation_reports(root: pathlib.Path) -> dict[str, Any]:
+    """Invoke workstation/ai-os-workstation-ctl.sh with Windows --dry-run JSON fallback."""
+    ctl_script = root / "workstation" / "ai-os-workstation-ctl.sh"
+    if not ctl_script.exists():
+        return {
+            "ok": False,
+            "error": "workstation/ai-os-workstation-ctl.sh not found",
+            "dry_run": True,
+            "report": {
+                "aios_docling": {"port": 5001, "status": "not_configured", "cpu_pinned": True},
+                "aios_reports": {"port": 3000, "status": "not_configured", "reports_dir": "/var/lib/ai-os/reports"},
+            },
+        }
+
+    try:
+        if os.name == "nt":
+            proc = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                 "-File", str(ctl_script), "--dry-run"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        else:
+            proc = subprocess.run(
+                ["bash", str(ctl_script), "--dry-run"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        output = (proc.stdout + "\n" + proc.stderr).strip()
+        try:
+            report = json.loads(output)
+            return {"ok": proc.returncode == 0, "dry_run": True, "report": report}
+        except json.JSONDecodeError:
+            return {
+                "ok": proc.returncode == 0,
+                "dry_run": True,
+                "report": {"raw": output, "exit_code": proc.returncode},
+            }
+    except (OSError, subprocess.SubprocessError, subprocess.TimeoutExpired) as exc:
+        return {
+            "ok": False,
+            "error": str(exc),
+            "dry_run": True,
+            "report": {
+                "aios_docling": {"port": 5001, "status": "error", "cpu_pinned": True},
+                "aios_reports": {"port": 3000, "status": "error", "reports_dir": "/var/lib/ai-os/reports"},
+            },
+        }
 
 
 def create_server(
@@ -2625,6 +2870,10 @@ def create_server(
                 self._send_json(200, _collect_knowledge(root, profiles, profile))
                 return
 
+            if path == "/api/pipeline":
+                self._send_json(200, _build_pipeline_report(root))
+                return
+
             if path == "/api/ci-status":
                 self._send_json(200, _fetch_ci_status(root))
                 return
@@ -2632,6 +2881,16 @@ def create_server(
             if path == "/api/ci-logs":
                 job_id = str((qs.get("job_id") or [""])[0]).strip()
                 self._send_json(200, _fetch_ci_logs(root, job_id))
+                return
+
+            if path == "/api/projects":
+                workspaces = list_workspaces(root)
+                self._send_json(200, {"ok": True, "projects": workspaces, "default": DEFAULT_PROJECT_SLUG})
+                return
+
+            if path == "/api/doctor":
+                pair = _get_gateway_pair(timeout_s=0.3)
+                self._send_json(200, _build_doctor_report(root, pair))
                 return
 
             if path == "/api/jobs":
@@ -3137,6 +3396,105 @@ def create_server(
                     engine.queue.add(ticket)
                     self._send_json(200, {"ok": True, "ticket_id": ticket.id})
                     _invalidate_cache(root)
+                    return
+
+                if path == "/api/projects/select":
+                    slug = str(body.get("slug", "")).strip() or DEFAULT_PROJECT_SLUG
+                    project = load_project(root, slug)
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "slug": slug,
+                            "project": project,
+                            "queue_path": f"projects/{slug}/tasks/queue.json",
+                        },
+                    )
+                    return
+
+                if path == "/api/projects/create":
+                    slug = str(body.get("slug", "")).strip()
+                    name = str(body.get("name", "")).strip() or slug
+                    description = str(body.get("description", "")).strip()
+                    create_github_remote = bool(body.get("create_github_remote", False))
+
+                    if not slug:
+                        self._send_json(
+                            400, {"ok": False, "error": "slug is required"}
+                        )
+                        return
+
+                    # Validate slug format
+                    if not re.match(r"^[a-z0-9_-]+$", slug):
+                        self._send_json(
+                            400,
+                            {"ok": False, "error": "slug must contain only lowercase letters, digits, hyphens, and underscores"},
+                        )
+                        return
+
+                    manifest = {
+                        "schema_version": "1.0",
+                        "name": name,
+                        "slug": slug,
+                        "description": description,
+                        "created_at": time.time(),
+                    }
+                    manifest_path = write_project_manifest(root, slug, manifest)
+
+                    # Scaffold starter files
+                    project_dir = root / PROJECTS_DIR / slug
+                    (project_dir / "tasks").mkdir(parents=True, exist_ok=True)
+                    queue_path = project_dir / "tasks" / "queue.json"
+                    if not queue_path.exists():
+                        queue_path.write_text(
+                            json.dumps(
+                                {"schema_version": "1.0", "tickets": []},
+                                indent=2,
+                            )
+                            + "\n",
+                            encoding="utf-8",
+                            newline="\n",
+                        )
+
+                    agents_md = project_dir / "AGENTS.md"
+                    if not agents_md.exists():
+                        agents_md.write_text(
+                            f"# {name}\n\n{description}\n\nProject slug: `{slug}`\n",
+                            encoding="utf-8",
+                            newline="\n",
+                        )
+
+                    llms_txt = project_dir / "llms.txt"
+                    if not llms_txt.exists():
+                        llms_txt.write_text(
+                            f"# {name} — Agent-Readable Index\n\nPROJECT: {name}\nSLUG: {slug}\n",
+                            encoding="utf-8",
+                            newline="\n",
+                        )
+
+                    result = {
+                        "ok": True,
+                        "slug": slug,
+                        "name": name,
+                        "manifest": str(manifest_path.relative_to(root)),
+                        "queue": str(queue_path.relative_to(root)),
+                        "project_dir": str(project_dir.relative_to(root)),
+                    }
+
+                    if create_github_remote:
+                        # Optional: wire up a GitHub remote (best-effort, offline-safe)
+                        result["github_remote"] = None
+                        result["github_remote_note"] = (
+                            "GitHub remote creation requires gh CLI auth. "
+                            "Run: gh auth login && gh repo create BusinessBrokerage/ai-os-next"
+                        )
+
+                    self._send_json(200, result)
+                    _invalidate_cache(root)
+                    return
+
+                if path == "/api/workstation/reports":
+                    self._send_json(200, _run_workstation_reports(root))
                     return
 
                 if path == "/api/sprint/create":

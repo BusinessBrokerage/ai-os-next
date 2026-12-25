@@ -9,6 +9,8 @@ from typing import Any
 
 from .policy import MAX_LOCAL_ATTEMPTS
 
+DEFAULT_PROJECT_SLUG = "default"
+
 
 @dataclass
 class TaskTicket:
@@ -64,6 +66,22 @@ class TaskQueue:
         self.tickets: list[TaskTicket] = []
         if self.path.exists():
             self.load()
+
+    @classmethod
+    def for_project(
+        cls, repo_root: pathlib.Path, slug: str = DEFAULT_PROJECT_SLUG
+    ) -> "TaskQueue":
+        """Create a TaskQueue scoped to a project slug.
+
+        Uses ``projects/<slug>/tasks/queue.json`` when present, falling back to
+        the legacy ``tasks/queue.json`` at the repo root for backward
+        compatibility (all existing unit tests use the legacy path).
+        """
+        root = repo_root.resolve()
+        project_queue = root / "projects" / slug / "tasks" / "queue.json"
+        legacy_queue = root / "tasks" / "queue.json"
+        path = project_queue if project_queue.exists() else legacy_queue
+        return cls(path)
 
     def load(self) -> None:
         raw = json.loads(self.path.read_text(encoding="utf-8"))

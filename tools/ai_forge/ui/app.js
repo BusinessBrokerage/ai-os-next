@@ -37,18 +37,18 @@
   };
 
   const CI_ICON = {
-    success: '✓',
-    failure: '✗',
-    cancelled: '⊘',
-    skipped: '–',
-    in_progress: '⏳',
-    queued: '○',
-    waiting: '○',
+    success: 'âœ“',
+    failure: 'âœ—',
+    cancelled: 'âŠ˜',
+    skipped: 'â€“',
+    in_progress: 'â³',
+    queued: 'â—‹',
+    waiting: 'â—‹',
   };
 
   const CI_STEP_INFO = {
     'Build and push bootc OCI image with GHA layer cache':
-      'Running 3 stages: (1) Rust engine (ai-osd / ai-hw-probe / ai-ctl) → (2) llama.cpp CUDA sm_86 + AVX-512 VNNI → (3) bazzite-nvidia-open + bootc container lint → push to ghcr.io.',
+      'Running 3 stages: (1) Rust engine (ai-osd / ai-hw-probe / ai-ctl) â†’ (2) llama.cpp CUDA sm_86 + AVX-512 VNNI â†’ (3) bazzite-nvidia-open + bootc container lint â†’ push to ghcr.io.',
     'Free GitHub runner disk space for bootc build':
       'Removing unused runner toolchains so CUDA + Bazzite layers fit safely.',
     'Sign pushed image digest (keyless OIDC)':
@@ -100,7 +100,7 @@
       return { text: 'Computed at download', cls: '', short: '', pinned: false };
     }
     if (/^[a-fA-F0-9]{64}$/.test(value)) {
-      return { text: 'Pinned', cls: 'ok', short: `${value.slice(0, 12)}…`, pinned: true };
+      return { text: 'Pinned', cls: 'ok', short: `${value.slice(0, 12)}â€¦`, pinned: true };
     }
     return { text: 'Recorded', cls: 'info', short: value.slice(0, 24), pinned: true };
   }
@@ -202,7 +202,7 @@
     proMode = ev.target.checked;
     applyProVisibility();
     loadLayers();
-    toast(proMode ? 'Pro Mode ON — advanced controls visible' : 'Guided Mode — clean layout');
+    toast(proMode ? 'Pro Mode ON â€” advanced controls visible' : 'Guided Mode â€” clean layout');
   });
 
   function gotoStep(n) {
@@ -269,11 +269,11 @@
     const ramGb = Math.round(h.ram_mb / 1024);
     const vramGb = (h.vram_mb / 1024).toFixed(1).replace(/\.0$/, '');
     const vramUsedPct = Math.min(100, Math.round((vramGb / 6) * 100));
-    document.getElementById('top-hw-pill').textContent = `${ramGb} GB RAM • ${vramGb} GB GPU`;
+    document.getElementById('top-hw-pill').textContent = `${ramGb} GB RAM â€¢ ${vramGb} GB GPU`;
     document.getElementById('top-hw-pill').className = 'pill info';
-    document.querySelector('.pc-title').textContent = `Your PC: ${ramGb} GB RAM • ${h.cpu_threads} threads • ${vramGb} GB GPU (${h.gpu_name})`;
+    document.querySelector('.pc-title').textContent = `Your PC: ${ramGb} GB RAM â€¢ ${h.cpu_threads} threads â€¢ ${vramGb} GB GPU (${h.gpu_name})`;
     document.getElementById('pc-chips').innerHTML = [
-      `${ramGb >= 16 ? '✓' : '•'} ${ramGb >= 16 ? 'Ready for AI-OS' : 'Use Battery OS preset'}`,
+      `${ramGb >= 16 ? 'âœ“' : 'â€¢'} ${ramGb >= 16 ? 'Ready for AI-OS' : 'Use Battery OS preset'}`,
       '0 MB GPU while designing',
     ].map((t) => `<span class="chip ok">${esc(t)}</span>`).join('');
 
@@ -282,17 +282,17 @@
     const gpuSub = document.getElementById('gpu-sub');
     const gpuChips = document.getElementById('gpu-chips');
     if (gpuTitle) gpuTitle.textContent = `GPU Memory: ${vramGb} GB / 6 GB`;
-    if (gpuSub) gpuSub.textContent = `${vramUsedPct}% of VRAM cap • ${vramGb >= 5 ? 'Near cap' : vramGb >= 4 ? 'High usage' : 'Within safe range'}`;
+    if (gpuSub) gpuSub.textContent = `${vramUsedPct}% of VRAM cap â€¢ ${vramGb >= 5 ? 'Near cap' : vramGb >= 4 ? 'High usage' : 'Within safe range'}`;
     if (gpuChips) {
       gpuChips.innerHTML = [
-        `${vramGb >= 5 ? '⚠' : '✓'} ${vramGb >= 5 ? 'Above safe cap' : 'Within VRAM cap'}`,
-        `${h.gpu_name || 'RTX 3060'} • sm_86`,
-        '6 GB GDDR6 • nvidia-open',
+        `${vramGb >= 5 ? 'âš ' : 'âœ“'} ${vramGb >= 5 ? 'Above safe cap' : 'Within VRAM cap'}`,
+        `${h.gpu_name || 'RTX 3060'} â€¢ sm_86`,
+        '6 GB GDDR6 â€¢ nvidia-open',
       ].map((t) => `<span class="chip ${vramGb >= 5 ? 'bad' : 'ok'}">${esc(t)}</span>`).join('');
     }
 
     document.getElementById('toolchain-chips').innerHTML = Object.entries(h.tools || {})
-      .map(([name, ok]) => `<span class="chip ${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${esc(name)}</span>`).join('');
+      .map(([name, ok]) => `<span class="chip ${ok ? 'ok' : ''}">${ok ? 'âœ“' : 'â—‹'} ${esc(name)}</span>`).join('');
 
     const epEl = document.getElementById('set-endpoint');
     const modEl = document.getElementById('set-model');
@@ -371,7 +371,7 @@
   document.getElementById('btn-onboarding-skip').addEventListener('click', async () => {
     await api('/api/onboarding-complete', { method: 'POST' });
     document.getElementById('onboarding-backdrop').classList.add('hidden');
-    toast('Onboarding skipped. You can reopen via Ctrl+K → guide.');
+    toast('Onboarding skipped. You can reopen via Ctrl+K â†’ guide.');
   });
 
   document.getElementById('profile-select').addEventListener('change', (ev) => {
@@ -443,7 +443,7 @@
       const gpuTxt = res.healthy ? `GPU ${res.model} online` : `GPU standby (${res.model})`;
       const cpuTxt = res.cpu_healthy ? `CPU ${res.cpu_model} online` : `CPU standby (${res.cpu_model})`;
       const statusEl = document.getElementById('settings-status');
-      if (statusEl) statusEl.textContent = `${gpuTxt} • ${cpuTxt}`;
+      if (statusEl) statusEl.textContent = `${gpuTxt} â€¢ ${cpuTxt}`;
       toast(res.healthy || res.cpu_healthy ? `Detected: ${gpuTxt}, ${cpuTxt}` : 'No local GPU/CPU server detected yet');
       await loadOverview();
       await pollState();
@@ -480,7 +480,7 @@
           <div class="layer-top">
             <div>
               <div class="layer-name">${esc(l.name)}</div>
-              <span class="layer-cat">${esc(cat)}${labWarn ? ' • Experimental' : ''}</span>
+              <span class="layer-cat">${esc(cat)}${labWarn ? ' â€¢ Experimental' : ''}</span>
             </div>
             <label class="layer-toggle">
               <input type="checkbox" data-toggle-id="${esc(l.id)}" ${l.enabled ? 'checked' : ''} />
@@ -551,7 +551,7 @@
         <div class="hint">Endpoint: <code>${esc(stripScheme(gpu.endpoint || '127.0.0.1:12349/v1/chat/completions'))}</code></div>
         <div class="rec-meta-row">
           <span>resident_max: <strong>${esc(gpu.resident_max ?? 1)}</strong></span>
-          <span>•</span>
+          <span>â€¢</span>
           <span>Lease: <strong>${gpu.busy ? 'Locked (In Flight)' : 'Free'}</strong></span>
         </div>
       </div>
@@ -564,7 +564,7 @@
         <div class="hint">Endpoint: <code>${esc(stripScheme(cpu.endpoint || '127.0.0.1:8081/v1/chat/completions'))}</code></div>
         <div class="rec-meta-row">
           <span>VRAM: <strong>${esc(cpu.vram_mb ?? 0)} MB</strong></span>
-          <span>•</span>
+          <span>â€¢</span>
           <span>AVX-512 VNNI P-Core Tier</span>
         </div>
       </div>`;
@@ -588,11 +588,11 @@
         fitText = 'GATED_RAM';
         fitCls = 'warn';
       } else if (r.fit === 'FITS_EXTERNAL') {
-        fitText = 'FITS • Ext. 4.8 GB';
+        fitText = 'FITS â€¢ Ext. 4.8 GB';
       } else if (r.fit === 'FITS_CPU_ONLY') {
-        fitText = 'FITS • CPU Only';
+        fitText = 'FITS â€¢ CPU Only';
       } else {
-        fitText = 'FITS • Internal';
+        fitText = 'FITS â€¢ Internal';
       }
       const companionHtml = r.companion_file
         ? `<div class="hint">Companion: <code>${esc(r.companion_file)}</code></div>`
@@ -626,15 +626,15 @@
           ${companionHtml}
           <div class="rec-meta-row">
             <span>VRAM: <strong>${Number(r.est_vram_mb || 0).toLocaleString()} MB</strong></span>
-            <span>•</span>
+            <span>â€¢</span>
             <span>RAM: <strong>${Number(r.est_ram_mb || 0).toLocaleString()} MB</strong></span>
-            <span>•</span>
+            <span>â€¢</span>
             ${shaHtml}
           </div>
           <p class="layer-desc">${esc(r.fit_reason || '')}</p>
           <div class="rec-cmd" title="Manual CLI command">${esc(r.download_command || '')}</div>
           <div class="model-foot">
-            <span class="hint">${r.installed ? 'Installed locally ✓' : esc(r.hf_repo || '')}</span>
+            <span class="hint">${r.installed ? 'Installed locally âœ“' : esc(r.hf_repo || '')}</span>
             <button type="button" class="btn-primary" data-stage-rec="${esc(r.id)}">Stage in Download Form</button>
           </div>
         </div>`;
@@ -699,7 +699,7 @@
     const res = await api('/api/models/verify', { filename: btn.dataset.verify, sha256: btn.dataset.sha });
     document.getElementById('model-console').textContent = JSON.stringify(res, null, 2);
     const verifyLabels = {
-      VERIFIED: 'Verified ✓',
+      VERIFIED: 'Verified âœ“',
       UNPINNED: 'Recorded (not pre-pinned)',
       DOWNLOADED_UNPINNED: 'Computed on download',
       MISSING: 'Missing',
@@ -748,7 +748,7 @@
   document.getElementById('download-model-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = new FormData(ev.target);
-    document.getElementById('model-console').textContent = 'Downloading locally…';
+    document.getElementById('model-console').textContent = 'Downloading locallyâ€¦';
     const res = await api('/api/models/download', { filename: f.get('filename'), url: f.get('url'), sha256: f.get('sha256') });
     document.getElementById('model-console').textContent = JSON.stringify(res, null, 2);
     await loadModels();
@@ -781,8 +781,8 @@
         items.push({
           kind: 'installed',
           title: l.name,
-          sub: `${CATEGORY_LABELS[l.category] || l.category} • ref: ${l.ref}${l.upstream_repo ? ' • ' + l.upstream_repo : ''}`,
-          badge: ['Installed ✓', 'ok'],
+          sub: `${CATEGORY_LABELS[l.category] || l.category} â€¢ ref: ${l.ref}${l.upstream_repo ? ' â€¢ ' + l.upstream_repo : ''}`,
+          badge: ['Installed âœ“', 'ok'],
           body: l.compatibility_notes || '',
           layerId: l.id,
           enabled: true,
@@ -794,7 +794,7 @@
         items.push({
           kind: 'available',
           title: l.name,
-          sub: `${CATEGORY_LABELS[l.category] || l.category} • ref: ${l.ref}${l.risk_level === 'lab_warning' ? ' • Experimental' : ''}`,
+          sub: `${CATEGORY_LABELS[l.category] || l.category} â€¢ ref: ${l.ref}${l.risk_level === 'lab_warning' ? ' â€¢ Experimental' : ''}`,
           badge: [l.risk_level === 'lab_warning' ? 'Lab Only' : 'Available', l.risk_level === 'lab_warning' ? 'warn' : ''],
           body: l.compatibility_notes || '',
           layerId: l.id,
@@ -850,7 +850,7 @@
           <div class="radar-row">
             <div class="radar-main">
               <div class="radar-title">${esc(it.title)}</div>
-              <div class="radar-sub">${esc(it.sub)}${it.body ? ' — ' + esc(it.body) : ''}</div>
+              <div class="radar-sub">${esc(it.sub)}${it.body ? ' â€” ' + esc(it.body) : ''}</div>
             </div>
             <div class="inline-group">
               <span class="pill ${esc(it.badge[1])}">${esc(it.badge[0])}</span>
@@ -905,7 +905,7 @@
   async function loadResearch() {
     const data = await api(`/api/research?profile=${encodeURIComponent(activeProfile)}`);
     const last = data.meta.last_scan_ts ? new Date(data.meta.last_scan_ts * 1000).toLocaleString() : 'never';
-    document.getElementById('radar-meta').textContent = `Last checked: ${last} • ${data.meta.scan_due ? 'Check recommended' : 'Up to date'}`;
+    document.getElementById('radar-meta').textContent = `Last checked: ${last} â€¢ ${data.meta.scan_due ? 'Check recommended' : 'Up to date'}`;
     if (data.meta.scan_due && !autoScannedThisSession) {
       autoScannedThisSession = true;
       api('/api/research/scan', { profile: activeProfile }).then(() => {
@@ -923,7 +923,7 @@
         <div class="radar-row">
           <div class="radar-main">
             <div class="radar-title">${esc(l.name)}</div>
-            <div class="radar-sub">${esc(l.upstream_repo)} • pinned: ${esc(l.ref)}${s.latest_ref ? ` → latest: ${esc(s.latest_ref)}` : ''}</div>
+            <div class="radar-sub">${esc(l.upstream_repo)} â€¢ pinned: ${esc(l.ref)}${s.latest_ref ? ` â†’ latest: ${esc(s.latest_ref)}` : ''}</div>
           </div>
           <span class="pill ${friendly[1]}">${esc(friendly[0])}</span>
           <div class="inline-group">
@@ -948,11 +948,11 @@
   document.getElementById('btn-smart-refresh').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
     try {
-      toast('Scanning repos & summarizing updates locally…');
+      toast('Scanning repos & summarizing updates locallyâ€¦');
       const res = await api('/api/research/smart-refresh', { profile: activeProfile });
       await loadResearch();
       await loadKnowledge();
-      toast(`Scanned ${res.scanned} repos • ${(res.distilled || []).length} summarized`);
+      toast(`Scanned ${res.scanned} repos â€¢ ${(res.distilled || []).length} summarized`);
     } finally {
       ev.target.disabled = false;
     }
@@ -966,7 +966,7 @@
         const res = await api('/api/layers/upgrade-pin', {
           profile: activeProfile, layer_id: up.dataset.upgradePin, new_ref: up.dataset.newRef,
         });
-        toast(res.ok ? `Updated ${up.dataset.upgradePin} → ${res.new_ref}` : `Rolled back: ${res.error || 'failed'}`);
+        toast(res.ok ? `Updated ${up.dataset.upgradePin} â†’ ${res.new_ref}` : `Rolled back: ${res.error || 'failed'}`);
         await loadResearch();
         await loadKnowledge();
       } finally {
@@ -995,7 +995,7 @@
     const recBox = document.getElementById('discover-rec');
     const out = document.getElementById('discover-results');
     recBox.classList.add('hidden');
-    out.innerHTML = '<div class="hint">Searching online…</div>';
+    out.innerHTML = '<div class="hint">Searching onlineâ€¦</div>';
     const res = await api('/api/discover', {
       query: f.get('query'), source: f.get('source'), use_ai: useAi,
     });
@@ -1017,7 +1017,7 @@
         <div class="layer-top">
           <div>
             <div class="layer-name">${esc(it.name)}</div>
-            <span class="layer-cat">${esc(it.language)} • ${it.source === 'crates' ? 'downloads' : '★'} ${Number(it.stars).toLocaleString()}</span>
+            <span class="layer-cat">${esc(it.language)} â€¢ ${it.source === 'crates' ? 'downloads' : 'â˜…'} ${Number(it.stars).toLocaleString()}</span>
           </div>
           <button type="button" class="btn-primary btn-add-found"
             data-id="${esc(it.id)}" data-name="${esc(it.name)}" data-url="${esc(it.repo_url)}"
@@ -1042,7 +1042,7 @@
       risk_level: btn.dataset.risk || 'production',
     });
     if (res.ok) {
-      btn.textContent = 'Installed ✓';
+      btn.textContent = 'Installed âœ“';
       await loadKnowledge();
       toast(`Installed ${btn.dataset.name}`);
     } else {
@@ -1053,7 +1053,7 @@
 
   document.getElementById('btn-check-upgrade').addEventListener('click', async () => {
     const res = await api('/api/self-upgrade/status');
-    document.getElementById('self-upgrade-status').textContent = `HEAD: ${res.head} • ${res.message}`;
+    document.getElementById('self-upgrade-status').textContent = `HEAD: ${res.head} â€¢ ${res.message}`;
   });
   document.getElementById('btn-apply-upgrade').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
@@ -1075,11 +1075,11 @@
   /* --- Step 4: Live Cloud bootc CI Monitor --- */
   function ciPillInfo(status, conclusion) {
     if (status === 'completed') {
-      if (conclusion === 'success') return ['Passed ✓', 'ok'];
-      if (conclusion === 'failure') return ['Failed ✗', 'bad'];
+      if (conclusion === 'success') return ['Passed âœ“', 'ok'];
+      if (conclusion === 'failure') return ['Failed âœ—', 'bad'];
       return [conclusion || 'Completed', 'warn'];
     }
-    if (status === 'in_progress') return ['Building…', 'warn'];
+    if (status === 'in_progress') return ['Buildingâ€¦', 'warn'];
     if (status === 'queued' || status === 'waiting') return ['Queued', 'info'];
     return [status || 'Idle', ''];
   }
@@ -1109,7 +1109,7 @@
         badge.className = 'pill';
         topPill.textContent = 'Cloud Build: Idle';
         topPill.className = 'pill';
-        meta.textContent = `${data.repo} • No workflow runs yet.`;
+        meta.textContent = `${data.repo} â€¢ No workflow runs yet.`;
         list.textContent = '';
         return;
       }
@@ -1120,19 +1120,19 @@
       topPill.textContent = `Cloud Build: ${label}`;
       topPill.className = 'pill ' + cls;
       const updated = latest.updated_at ? new Date(latest.updated_at).toLocaleTimeString() : '';
-      const warnNote = data.warning ? ` • ${data.warning}` : '';
-      meta.textContent = `${data.repo} • Run #${latest.id} (${latest.head_branch}@${latest.head_sha}) • ${latest.display_title || latest.name}${updated ? ' • Updated ' + updated : ''}${warnNote}`;
+      const warnNote = data.warning ? ` â€¢ ${data.warning}` : '';
+      meta.textContent = `${data.repo} â€¢ Run #${latest.id} (${latest.head_branch}@${latest.head_sha}) â€¢ ${latest.display_title || latest.name}${updated ? ' â€¢ Updated ' + updated : ''}${warnNote}`;
 
       const jobs = data.jobs || [];
       list.innerHTML = jobs.map((j) => {
-        const icon = j.status === 'completed' ? (CI_ICON[j.conclusion] || '•') : (CI_ICON[j.status] || '○');
+        const icon = j.status === 'completed' ? (CI_ICON[j.conclusion] || 'â€¢') : (CI_ICON[j.status] || 'â—‹');
         const [, jcls] = ciPillInfo(j.status, j.conclusion);
         const jdur = fmtDur(j.duration_s);
         const activeBanner = j.active_step
           ? `<div class="ci-active-banner"><strong>Currently Working On:</strong> ${esc(j.active_step)}${CI_STEP_INFO[j.active_step] ? '<br />' + esc(CI_STEP_INFO[j.active_step]) : ''}</div>`
           : '';
         const stepsHtml = (j.steps || []).map((s) => {
-          const sicon = s.status === 'completed' ? (CI_ICON[s.conclusion] || '•') : (CI_ICON[s.status] || '○');
+          const sicon = s.status === 'completed' ? (CI_ICON[s.conclusion] || 'â€¢') : (CI_ICON[s.status] || 'â—‹');
           const sdur = fmtDur(s.duration_s);
           const isActive = s.status === 'in_progress';
           return `<div class="ci-step-row ${isActive ? 'active' : ''}"><span>${esc(sicon)} ${esc(s.name)}</span><span class="tnum">${esc(sdur)}</span></div>`;
@@ -1175,7 +1175,7 @@
       if (!box) return;
       box.classList.remove('hidden');
       if (errPin) errPin.classList.add('hidden');
-      box.textContent = 'Loading job logs…';
+      box.textContent = 'Loading job logsâ€¦';
       const res = await api(`/api/ci-logs?job_id=${encodeURIComponent(logBtn.dataset.ciLogs)}`);
       if (res.ok) {
         const lines = res.lines || [];
@@ -1196,7 +1196,7 @@
       if (!box) return;
       diagBtn.disabled = true;
       box.classList.remove('hidden');
-      box.textContent = 'Asking Local AI to diagnose log tail (0 cloud tokens)…';
+      box.textContent = 'Asking Local AI to diagnose log tail (0 cloud tokens)â€¦';
       try {
         const res = await api('/api/ci-diagnose', { job_id: diagBtn.dataset.ciDiag });
         box.textContent = res.ok ? `Local AI (${res.model}):\n${res.diagnosis}` : (res.error || 'Diagnosis unavailable.');
@@ -1251,7 +1251,7 @@
         <div class="radar-row">
           <div class="radar-main">
             <div class="radar-title">${esc(t.id)}: ${esc(t.title)}</div>
-            <div class="radar-sub">${esc(t.tier)} • ${esc(t.target_file)}</div>
+            <div class="radar-sub">${esc(t.tier)} â€¢ ${esc(t.target_file)}</div>
           </div>
           <span class="pill ${t.status === 'ready_for_github' ? 'ok' : t.status === 'needs_cloud_ci' ? 'warn' : 'bad'}">${esc(t.status.replace(/_/g, ' ').toUpperCase())}</span>
         </div>
@@ -1275,7 +1275,7 @@
           <div class="radar-row">
             <div class="radar-main">
               <div class="radar-title">${esc(r.workflow_name || 'workflow')}</div>
-              <div class="radar-sub">${esc(r.head_branch || '')} • ${esc(r.head_sha || '').substring(0, 7)}</div>
+              <div class="radar-sub">${esc(r.head_branch || '')} â€¢ ${esc(r.head_sha || '').substring(0, 7)}</div>
             </div>
             <span class="pill ${statusCls}">${esc(r.status || '')} ${r.conclusion ? '(' + esc(r.conclusion) + ')' : ''}</span>
           </div>
@@ -1340,7 +1340,7 @@
           activeSSE = null;
           const summary = JSON.parse(e.data);
           const ok = summary.status === 'passed';
-          pill.textContent = ok ? 'Done ✓' : (summary.status === 'needs_linux_toolchain' ? 'Needs Linux / WSL2' : 'Failed');
+          pill.textContent = ok ? 'Done âœ“' : (summary.status === 'needs_linux_toolchain' ? 'Needs Linux / WSL2' : 'Failed');
           pill.className = 'pill ' + (ok ? 'ok' : (summary.status === 'needs_linux_toolchain' ? 'warn' : 'bad'));
           btnCancel.disabled = true;
           btnDiag.disabled = ok;
@@ -1361,7 +1361,7 @@
     const btn = ev.currentTarget;
     btn.disabled = true;
     const term = document.getElementById('build-console');
-    term.textContent = 'Starting Auto-Pilot pipeline: Safety Check → Export OS Package → Cloud bootc Build\n';
+    term.textContent = 'Starting Auto-Pilot pipeline: Safety Check â†’ Export OS Package â†’ Cloud bootc Build\n';
     try {
       const ciOk = await runJobPromise('local-ci');
       if (!ciOk) {
@@ -1377,7 +1377,7 @@
       const trig = await api('/api/ci-trigger', {});
       term.textContent += (trig.ok ? trig.message : (trig.error || 'Cloud trigger skipped')) + '\n';
       term.scrollTop = term.scrollHeight;
-      toast(trig.ok ? 'Auto-Pilot complete — Cloud build triggered!' : 'Local checks & export passed!');
+      toast(trig.ok ? 'Auto-Pilot complete â€” Cloud build triggered!' : 'Local checks & export passed!');
       if (trig.ok) setTimeout(loadCiStatus, 3500);
     } finally {
       btn.disabled = false;
@@ -1464,9 +1464,9 @@
         ['Avg Reward', Number(learning.avg_reward || 0).toFixed(2)],
         // New ledger KPIs
         ['Total Runs', totalRuns],
-        ['Passed ✓', passed],
-        ['Failed ✗', failed],
-        ['Escalated ⚠', escalated],
+        ['Passed âœ“', passed],
+        ['Failed âœ—', failed],
+        ['Escalated âš ', escalated],
         ['Local Tokens', localTokens],
         ['Cloud Saved', cloudSaved],
       ].map(([l, v]) => `<div class="kpi"><div class="lbl">${esc(l)}</div><div class="val">${esc(v)}</div></div>`).join('');
@@ -1518,13 +1518,13 @@
         const r = recent[route];
         if (!r || !Number(r.runs || 0)) {
           if (route === 'gpu_gateway' || route === 'cpu_router') {
-            cards.push([routeLabels[route] || route, '—', 'No recent runs in last 20 signals']);
+            cards.push([routeLabels[route] || route, 'â€”', 'No recent runs in last 20 signals']);
           }
           return;
         }
         const runs = Number(r.runs || 0);
         const tokens = Number(r.avg_local_tokens || 0);
-        const meta = `${runs} run${runs === 1 ? '' : 's'} • ${tokens ? `${fmtInt(tokens)} avg tok • ` : ''}${fmtSec(r.avg_duration_ms)} avg • ${Number(r.avg_reward || 0).toFixed(2)} reward`;
+        const meta = `${runs} run${runs === 1 ? '' : 's'} â€¢ ${tokens ? `${fmtInt(tokens)} avg tok â€¢ ` : ''}${fmtSec(r.avg_duration_ms)} avg â€¢ ${Number(r.avg_reward || 0).toFixed(2)} reward`;
         cards.push([
           routeLabels[route] || route,
           `${fmtPct(r.pass_rate)} pass`,
@@ -1549,7 +1549,7 @@
       const hints = learning.adapted_hints || [];
       hintsEl.innerHTML = hints.length
         ? hints.map((h) => `<li>${esc(h)}</li>`).join('')
-        : '<li>No adaptation warnings — pipeline nominal.</li>';
+        : '<li>No adaptation warnings â€” pipeline nominal.</li>';
     }
 
     recentEpisodesCache = learning.recent_episodes || [];
@@ -1561,7 +1561,7 @@
           return `
             <button type="button" class="episode-row" data-ep-idx="${idx}">
               <div>
-                <div><code>${esc(ep.ticket_id)}</code> • <strong>${esc(ep.route_chosen)}</strong></div>
+                <div><code>${esc(ep.ticket_id)}</code> â€¢ <strong>${esc(ep.route_chosen)}</strong></div>
                 <div class="hint">${esc(String(ep.goal || '').slice(0, 72))}</div>
               </div>
               <span class="pill ${stCls}">${esc(ep.status)} (${Math.round(Number(ep.confidence || 0) * 100)}%)</span>
@@ -1608,8 +1608,8 @@
   let activeTicketId = '';
 
   function friendlyStatus(status, tid, ticket) {
-    if (tid && tid === activeTicketId) return { label: 'Running…', cls: 'info' };
-    if (status === 'passed') return { label: 'Done ✓', cls: 'ok' };
+    if (tid && tid === activeTicketId) return { label: 'Runningâ€¦', cls: 'info' };
+    if (status === 'passed') return { label: 'Done âœ“', cls: 'ok' };
     if (status === 'pending') return { label: 'Waiting', cls: 'info' };
     if (status === 'escalated' || status === 'failed') {
       if (ticket && ticket.tier === 'tier3_cloud') return { label: 'Blocked External', cls: 'warn' };
@@ -1642,7 +1642,7 @@
     if (kpisEl) {
       kpisEl.innerHTML = [
         ['Waiting', pendingCount],
-        ['Done ✓', doneCount],
+        ['Done âœ“', doneCount],
         ['Needs Review', reviewCount],
         ['Cloud Tokens Saved', Number(s.ledger?.total_cloud_tokens_saved || 0).toLocaleString()],
       ].map(([l, v]) => `<div class="kpi"><div class="lbl">${esc(l)}</div><div class="val">${esc(v)}</div></div>`).join('');
@@ -1650,13 +1650,13 @@
 
     const runBtn = document.getElementById('btn-run-sprint');
     if (runBtn && !sprintLiveTimer) {
-      runBtn.textContent = pendingCount > 0 ? `▶ Run Waiting Tasks (${pendingCount})` : 'All Caught Up ✓';
+      runBtn.textContent = pendingCount > 0 ? `â–¶ Run Waiting Tasks (${pendingCount})` : 'All Caught Up âœ“';
       runBtn.classList.toggle('btn-primary', pendingCount > 0);
       runBtn.classList.toggle('btn-soft', pendingCount === 0);
     }
     const retryBtn = document.getElementById('btn-retry-failed');
     if (retryBtn) {
-      retryBtn.textContent = `↻ Retry Needs Review (${reviewCount})`;
+      retryBtn.textContent = `â†» Retry Needs Review (${reviewCount})`;
       retryBtn.disabled = reviewCount === 0;
     }
 
@@ -1699,7 +1699,7 @@
             <button type="button" class="btn-primary" data-tact="run-local" data-tid="${esc(t.id)}" title="Run this ticket through the local AI pipeline with verification">Run Ticket</button>
             <button type="button" class="btn-soft" data-tact="plan" data-tid="${esc(t.id)}" title="Show execution plan without running">Plan Steps</button>
             <button type="button" class="btn-soft" data-tact="reset" data-tid="${esc(t.id)}" title="Reset this ticket to pending status">Reset Ticket</button>
-            <button type="button" class="btn-soft translate-json-btn" data-tid="${esc(t.id)}" title="Translate last JSON result to plain English">🔤 Translate</button>
+            <button type="button" class="btn-soft translate-json-btn" data-tid="${esc(t.id)}" title="Translate last JSON result to plain English">ðŸ”¤ Translate</button>
           </td>
         </tr>`;
         }).join('')
@@ -1790,7 +1790,7 @@
     const runBtn = document.getElementById('btn-run-sprint');
     if (runBtn) {
       runBtn.disabled = true;
-      runBtn.textContent = 'Running…';
+      runBtn.textContent = 'Runningâ€¦';
     }
     sprintLiveTimer = setInterval(pollSprintLive, 750);
   }
@@ -1803,8 +1803,8 @@
       const ahead = Number(gs.ahead || 0);
       const dirty = Number(gs.dirty_count || 0);
       const aheadTxt = ahead ? `${ahead} update${ahead === 1 ? '' : 's'} ready` : 'up to date';
-      const dirtyTxt = dirty ? ` • ${dirty} unsaved` : '';
-      pill.textContent = `Git: ${gs.branch || 'unknown'} • ${aheadTxt}${dirtyTxt}`;
+      const dirtyTxt = dirty ? ` â€¢ ${dirty} unsaved` : '';
+      pill.textContent = `Git: ${gs.branch || 'unknown'} â€¢ ${aheadTxt}${dirtyTxt}`;
       pill.className = `pill ${dirty ? 'warn' : 'ok'}`;
     } catch {
       pill.textContent = 'Git: Unavailable';
@@ -1860,12 +1860,12 @@
       const totalReady = createdCount + reusedCount;
       await loadTasks();
       if (res.already_done) {
-        const msg = res.detail || 'All built-in tasks are already complete ✓';
+        const msg = res.detail || 'All built-in tasks are already complete âœ“';
         const sumEl = document.getElementById('sprint-live-summary');
         if (sumEl) sumEl.textContent = msg;
         toast(msg);
       } else if (autoRun && totalReady > 0) {
-        toast(`Running ${totalReady} task${totalReady === 1 ? '' : 's'} live…`);
+        toast(`Running ${totalReady} task${totalReady === 1 ? '' : 's'} liveâ€¦`);
         await launchAsyncSprint(Math.min(5, totalReady));
       } else if (createdCount > 0) {
         toast(`Added ${createdCount} task${createdCount === 1 ? '' : 's'} to queue`);
@@ -1979,7 +1979,7 @@
   if (btnSprintCi) {
     btnSprintCi.addEventListener('click', async () => {
       btnSprintCi.disabled = true;
-      toast('Running local check (0 tokens)…');
+      toast('Running local check (0 tokens)â€¦');
       try {
         const res = await api('/api/local-ci', {});
         taskConsole.textContent = res.output || JSON.stringify(res, null, 2);
@@ -2048,7 +2048,7 @@
       const chkPr = document.getElementById('chk-autopilot-pr');
       const backend = routeSel ? routeSel.value : 'auto';
       const autoPr = Boolean(chkPr?.checked);
-      toast(`Auto-Pilot started (${backend}, ${autoPr ? 'Draft PR ON' : 'PR Preview'})…`);
+      toast(`Auto-Pilot started (${backend}, ${autoPr ? 'Draft PR ON' : 'PR Preview'})â€¦`);
       try {
         const res = await api('/api/sprint/autopilot', {
           backend,
@@ -2132,35 +2132,35 @@
     let statusCls = 'info';
     switch (status) {
       case 'passed':
-        statusMsg = '✅ <strong>Success:</strong> The ticket completed successfully.';
+        statusMsg = 'âœ… <strong>Success:</strong> The ticket completed successfully.';
         statusCls = 'ok';
         break;
       case 'failed':
-        statusMsg = '❌ <strong>Failed:</strong> The ticket did not pass verification.';
+        statusMsg = 'âŒ <strong>Failed:</strong> The ticket did not pass verification.';
         statusCls = 'bad';
         break;
       case 'running':
-        statusMsg = '⏳ <strong>Running:</strong> The ticket is currently executing.';
+        statusMsg = 'â³ <strong>Running:</strong> The ticket is currently executing.';
         statusCls = 'warn';
         break;
       case 'pending':
-        statusMsg = '⏸️ <strong>Pending:</strong> The ticket is waiting to run.';
+        statusMsg = 'â¸ï¸ <strong>Pending:</strong> The ticket is waiting to run.';
         statusCls = 'info';
         break;
       case 'escalated':
-        statusMsg = '🔒 <strong>Escalated:</strong> The ticket requires human review before it can run.';
+        statusMsg = 'ðŸ”’ <strong>Escalated:</strong> The ticket requires human review before it can run.';
         statusCls = 'bad';
         break;
       case 'rolled_back':
-        statusMsg = '🔄 <strong>Rolled Back:</strong> Changes were undone after a failure.';
+        statusMsg = 'ðŸ”„ <strong>Rolled Back:</strong> Changes were undone after a failure.';
         statusCls = 'warn';
         break;
       case 'backend_offline':
-        statusMsg = '🚫 <strong>Backend Offline:</strong> The AI model server is not available.';
+        statusMsg = 'ðŸš« <strong>Backend Offline:</strong> The AI model server is not available.';
         statusCls = 'bad';
         break;
       default:
-        statusMsg = `ℹ️ <strong>Status:</strong> ${esc(status)}`;
+        statusMsg = `â„¹ï¸ <strong>Status:</strong> ${esc(status)}`;
     }
     html += `<div class="result-status ${statusCls}">${statusMsg}</div>`;
 
@@ -2262,11 +2262,11 @@
 
   function buildCmdkActions() {
     return [
-      { label: 'Go to Step 1 — Setup & Features', hint: '1', run: () => gotoStep(1) },
-      { label: 'Go to Step 2 — Local AI Models', hint: '2', run: () => gotoStep(2) },
-      { label: 'Go to Step 3 — Updates & Library', hint: '3', run: () => gotoStep(3) },
-      { label: 'Go to Step 4 — Build & Install', hint: '4', run: () => gotoStep(4) },
-      { label: 'Run One-Click Build (Check → Package → Cloud)', hint: 'CI', run: () => { gotoStep(4); document.getElementById('btn-autopilot').click(); } },
+      { label: 'Go to Step 1 â€” Setup & Features', hint: '1', run: () => gotoStep(1) },
+      { label: 'Go to Step 2 â€” Local AI Models', hint: '2', run: () => gotoStep(2) },
+      { label: 'Go to Step 3 â€” Updates & Library', hint: '3', run: () => gotoStep(3) },
+      { label: 'Go to Step 4 â€” Build & Install', hint: '4', run: () => gotoStep(4) },
+      { label: 'Run One-Click Build (Check â†’ Package â†’ Cloud)', hint: 'CI', run: () => { gotoStep(4); document.getElementById('btn-autopilot').click(); } },
       { label: 'Start Cloud Build', hint: 'GH', run: () => { gotoStep(4); document.getElementById('btn-trigger-ci').click(); } },
       { label: 'Refresh Cloud Build Status', hint: 'GH', run: () => loadCiStatus() },
       { label: 'Run All Tests (0 Tokens)', hint: 'CI', run: () => { gotoStep(4); startJob('local-ci'); } },
@@ -2670,7 +2670,7 @@
       <div class="inspector-head">
         <div>
           <div class="inspector-title">${esc(node.label)}</div>
-          <div class="inspector-layer">${esc(layerName)} • <code>${esc(node.id)}</code></div>
+          <div class="inspector-layer">${esc(layerName)} â€¢ <code>${esc(node.id)}</code></div>
         </div>
         <span class="pill ${stCls}">${esc(node.status || 'ok')}</span>
       </div>
@@ -2721,7 +2721,7 @@
     const jobsPill = document.getElementById('rt-jobs-pill');
 
     if (gpuPill) {
-      const busyTxt = gpu.busy ? ' • BUSY' : '';
+      const busyTxt = gpu.busy ? ' â€¢ BUSY' : '';
       gpuPill.textContent = `Fast AI (GPU): ${gpu.healthy ? 'Ready' : 'Standby'}${busyTxt}`;
       gpuPill.className = 'pill ' + (gpu.busy ? 'warn' : (gpu.healthy ? 'ok' : ''));
     }
@@ -2737,7 +2737,7 @@
     if (jobsPill) {
       const pending = (s.tickets || []).filter((t) => t.status === 'pending').length;
       const activeJ = (s.active_jobs || []).length;
-      jobsPill.textContent = activeJ > 0 ? `Tasks: ${pending} waiting • ${activeJ} running` : `Tasks: ${pending} waiting`;
+      jobsPill.textContent = activeJ > 0 ? `Tasks: ${pending} waiting â€¢ ${activeJ} running` : `Tasks: ${pending} waiting`;
       jobsPill.className = 'pill ' + (activeJ > 0 ? 'warn' : '');
     }
 
@@ -2905,6 +2905,7 @@
     reducedMotionQuery.addEventListener('change', syncNeuralAnimation);
   }
 
+  let expertMode = false; const expertToggle = document.getElementById('expert-toggle'); const goalModePill = document.getElementById('goal-mode-pill'); const smartDrawer = document.getElementById('smart-drawer'); const drawerCollapseBtn = document.getElementById('btn-drawer-collapse'); function setExpertMode(enabled) { expertMode = enabled; document.body.classList.toggle('expert-mode', enabled); if (expertToggle) expertToggle.checked = enabled; if (goalModePill) goalModePill.textContent = enabled ? 'Expert Mode' : 'Guided Mode'; if (goalModePill) goalModePill.className = enabled ? 'pill warn' : 'pill info'; pollState(); } if (expertToggle) { expertToggle.addEventListener('change', () => setExpertMode(expertToggle.checked)); } if (drawerCollapseBtn && smartDrawer) { drawerCollapseBtn.addEventListener('click', () => { smartDrawer.classList.toggle('open'); }); } const GOAL_TEMPLATES = { 'new-repo': { title: 'Create a New Software Repo', prompt: 'Scaffold a new local Git repository with AGENTS.md, llms.txt, starter queue.json, and optional GitHub remote via POST /api/projects/create.' }, 'report-room': { title: 'Create a PDF / Business Deal Report Room', prompt: 'Set up Docling + Open WebUI report room. CPU-pinned aios-docling on :5001, Open WebUI on :3000 -> /var/lib/ai-os/reports. Run workstation/ai-os-workstation-ctl.sh --dry-run.' }, 'upgrade-engine': { title: 'Upgrade AI-OS v3.0 Engine', prompt: 'Phase-2 tickets: subagent.rs multi-CaMeL Blackboard, quantum_ising.rs dSB QUBO scheduler, reactive MorphogenicShell.qml v2, .frag.qsb shader CI check.' } }; const goalGrid = document.getElementById('goal-grid'); const goalHint = document.getElementById('goal-prompt-hint'); if (goalGrid) { goalGrid.addEventListener('click', (ev) => { const card = ev.target.closest('button[data-goal]'); if (!card) return; const goal = card.dataset.goal; const tpl = GOAL_TEMPLATES[goal]; if (!tpl) return; goalGrid.querySelectorAll('.goal-card').forEach((c) => c.classList.remove('selected')); card.classList.add('selected'); if (goalHint) { goalHint.classList.remove('hidden'); goalHint.innerHTML = '<strong>' + esc(tpl.title) + '</strong><br>' + esc(tpl.prompt); } updateSmartDrawer('Goal: ' + esc(tpl.title), tpl.prompt); const cmdkInput = document.getElementById('cmdk-input'); if (cmdkInput) cmdkInput.value = tpl.prompt; }); } function updateSmartDrawer(tabTitle, explanation, nextStep) { const tabExp = document.getElementById('guide-tab-explanation'); const plainEn = document.getElementById('guide-plain-english'); const nextBtn = document.getElementById('guide-next-button'); if (tabExp) tabExp.textContent = explanation || 'Select a goal card or step to see context-aware guidance.'; if (plainEn) plainEn.textContent = 'All actions run locally with zero cloud tokens. Your data never leaves this machine.'; if (nextBtn) nextBtn.innerHTML = nextStep || '<span class="badge ok">Start here</span> Click a goal card above → then Continue to Local AI Models'; } async function loadProjects() { try { const resp = await fetch('/api/projects', { credentials: 'same-origin' }); if (!resp.ok) return; const data = await resp.json(); const projectPill = document.getElementById('project-pill'); if (projectPill && data.default) { projectPill.textContent = 'Project: ' + data.default; } } catch (e) {} } async function loadDoctor() { try { const resp = await fetch('/api/doctor', { credentials: 'same-origin' }); if (!resp.ok) return; const data = await resp.json(); const healthPill = document.getElementById('health-pill'); if (healthPill) { healthPill.textContent = data.ok ? 'Health: Healthy' : 'Health: Needs Attention'; healthPill.className = data.ok ? 'pill ok' : 'pill warn'; } const drawerExp = document.getElementById('guide-tab-explanation'); if (drawerExp && data.plain_summary) { drawerExp.textContent = data.plain_summary; } } catch (e) {} } loadProjects(); loadDoctor(); 
   loadOverview();
   loadTicketStats();
   loadVarlinkStatus();
@@ -2919,3 +2920,4 @@
   checkOnboarding();
   syncNeuralAnimation();
 })();
+

@@ -217,3 +217,70 @@ def cli_guide(args: Any) -> int:
     """CLI entry point for the guide command."""
     repo_root = pathlib.Path(__file__).resolve().parents[2]
     return run_guide(repo_root)
+
+
+# ── Plain-English explainers for UI "?" tooltips ────────────────────────────
+
+def explain_vram_budget() -> str:
+    """Plain-English VRAM budget explanation for the guided UI."""
+    return (
+        "Your RTX 3060 has 6 GB of graphics memory. AI-OS reserves 5,300 MB "
+        "for the internal display and 4,800 MB when an external monitor is "
+        "attached. The remaining ~844 MB stays free for the desktop compositor. "
+        "Only one GPU model runs at a time, so VRAM never exceeds the cap."
+    )
+
+
+def explain_scam_shield() -> str:
+    """Plain-English Scam Shield / taint security explanation."""
+    return (
+        "Scam Shield is the AI-OS taint security gate. Any input flagged as "
+        "tainted or external forces a human-approval step before any privileged "
+        "action. No raw shell commands can be passed from an LLM to the system, "
+        "and a 3-strike circuit breaker locks autonomous execution if things go wrong."
+    )
+
+
+def explain_one_click_undo() -> str:
+    """Plain-English 1-click undo / rollback explanation."""
+    return (
+        "Every file edit made by the local AI is verified before it is kept. "
+        "If verification fails, the exact original bytes are restored instantly — "
+        "no data loss, no corrupted files, and you can retry with a different approach."
+    )
+
+
+def explain_health_checks() -> list[dict[str, str]]:
+    """Beginner System Doctor health check items with 1-click fix commands."""
+    return [
+        {
+            "id": "git",
+            "title": "Git & GitHub",
+            "summary": "Git tracks your changes and GitHub backs them up to the cloud.",
+            "fix": "Run: git config --global user.name \"Your Name\" && git config --global user.email \"you@example.com\"",
+        },
+        {
+            "id": "rust-ci",
+            "title": "Rust / Python CI",
+            "summary": "Local CI compiles the Rust engine and runs Python tests with zero cloud tokens.",
+            "fix": "Run: powershell -ExecutionPolicy Bypass -File scripts\\local-ci.ps1",
+        },
+        {
+            "id": "vram",
+            "title": "VRAM & RAM Budgets",
+            "summary": "GPU memory stays under 5,300 MB and total RAM under 13.5 GB on your RTX 3060 laptop.",
+            "fix": "No action needed — budgets are enforced automatically by the engine.",
+        },
+        {
+            "id": "routers",
+            "title": "Local AI Routers (:8080 / :8081)",
+            "summary": "The GPU router (:8080) runs Qwen3.5-4B; the CPU router (:8081) runs LFM3-1.7B using 0 MB VRAM.",
+            "fix": "Start llama-server on :8080 and :8081, then click Auto-Detect in Studio.",
+        },
+        {
+            "id": "docling",
+            "title": "Docling & Reports (:5001 / :3000)",
+            "summary": "Docling converts PDFs to structured reports on :5001; Open WebUI serves report rooms on :3000.",
+            "fix": "No action needed — workstation/ai-os-workstation-ctl.sh --dry-run shows the plan.",
+        },
+    ]

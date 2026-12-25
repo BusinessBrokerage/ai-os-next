@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import pathlib
 import re
 import urllib.error
 import urllib.parse
@@ -11,6 +12,10 @@ from typing import Any
 
 _LAB_TOKENS = ("cache_ext", "gpu_ext")
 _SLUG_RE = re.compile(r"[^a-z0-9_-]+")
+
+DEFAULT_PROJECT_SLUG = "default"
+PROJECTS_DIR = "projects"
+PROJECT_MANIFEST = "project.json"
 
 
 def _slugify(raw: str) -> str:
@@ -158,3 +163,86 @@ class RepoDiscovery:
         if not res.ok:
             return {"ok": False, "status": "failed", "error": res.error}
         return {"ok": True, "status": "recommended", "model": res.model, "text": res.content.strip()}
+
+
+def list_workspaces(repo_root: pathlib.Path) -> list[dict[str, Any]]:
+    """List all workspaces discovered under projects/<slug>/project.json.
+
+    Always includes the default workspace (projects/default/) even if its
+    project.json is missing, so existing callers always have a fallback.
+    Returns list of {slug, name, path, project_json}.
+    """
+    root = repo_root.resolve()
+    projects_dir = root / PROJECTS_DIR
+    workspaces: dict[str, dict[str, Any]] = {}
+
+    # Always register default first
+    default_path = projects_dir / DEFAULT_PROJECT_SLUG
+    default_manifest = default_path / PROJECT_MANIFEST
+    workspaces[DEFAULT_PROJECT_SLUG] = {
+        "slug": DEFAULT_PROJECT_SLUG,
+        "name": "Default Project",
+        "path": str(default_path.relative_to(root)),
+        "project_json": _load_project_manifest(default_manifest) if default_manifest.exists() else None,
+        "is_default": True,
+    }
+
+    if projects_dir.exists():
+        for child in sorted(projects_dir.iterdir()):
+            if not child.is_dir():
+                continue
+            slug = child.name
+            manifest = child / PROJECT_MANIFEST
+            if slug == DEFAULT_PROJECT_SLUG:
+                continue  # already added above
+            workspaces[slug] = {
+                "slug": slug,
+                "name": slug.replace("-", " ").replace("_", " ").title(),
+                "path": str(child.relative_to(root)),
+                "project_json": _load_project_manifest(manifest) if manifest.exists() else None,
+                "is_default": False,
+            }
+
+    return list(workspaces.values())
+
+
+def _load_project_manifest(manifest_path: pathlib.Path) -> dict[str, Any] | None:
+    """Load and return a project.json manifest, or None on read/parse failure."""
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def load_project(repo_root: pathlib.Path, slug: str = DEFAULT_PROJECT_SLUG) -> dict[str, Any]:
+    """Load a single project manifest by slug, defaulting to ``default``."""
+    root = repo_root.resolve()
+    manifest = root / PROJECTS_DIR / slug / PROJECT_MANIFEST
+    data = _load_project_manifest(manifest)
+    if data is None:
+        return {
+            "slug": slug,
+            "name": slug.replace("-", " ").replace("_", " ").title(),
+            "path": f"{PROJECTS_DIR}/{slug}",
+            "project_json": None,
+            "is_default": slug == DEFAULT_PROJECT_SLUG,
+        }
+    data["slug"] = slug
+    data["path"] = f"{PROJECTS_DIR}/{slug}"
+    data["is_default"] = slug == DEFAULT_PROJECT_SLUG
+    return data
+
+
+def write_project_manifest(
+    repo_root: pathlib.Path, slug: str, manifest: dict[str, Any]
+) -> pathlib.Path:
+    """Write a project.json manifest under projects/<slug>/project.json."""
+    root = repo_root.resolve()
+    project_dir = root / PROJECTS_DIR / slug
+    project_dir.mkdir(parents=True, exist_ok=True)
+    manifest_path = project_dir / PROJECT_MANIFEST
+    manifest_path.write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
+    return manifest_path

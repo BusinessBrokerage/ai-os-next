@@ -34,8 +34,46 @@
         <span class="switch-track"></span>
         <span>Pro</span>
       </label>
+      <label class="mode-switch" title="Toggle between Guided Beginner Mode and Expert Engineer Mode">
+        <input id="expert-toggle" type="checkbox" />
+        <span class="switch-track"></span>
+        <span class="mode-label">Guided</span>
+        <span class="mode-label expert-label">Expert</span>
+      </label>
     </div>
   </header>
+
+  <!-- What Do You Want to Build Today? — 3-Card Goal Wizard -->
+  <section class="card" id="goal-wizard-card">
+    <div class="row-between mb">
+      <h2>What Do You Want to Build Today?</h2>
+      <span class="pill info" id="goal-mode-pill">Guided Mode</span>
+    </div>
+    <p class="hint mb">Pick a goal to scaffold starter files, prompts, and a local Git repo in one click.</p>
+    <div class="goal-grid" id="goal-grid">
+      <button type="button" class="goal-card" data-goal="new-repo">
+        <div class="goal-icon">🆕</div>
+        <h3>Create a New Software Repo</h3>
+        <p>Scaffold a local Git repo, AGENTS.md, llms.txt, starter queue.json, and optional GitHub remote.</p>
+        <div class="goal-meta">1-click wizard • Zero cloud tokens</div>
+      </button>
+      <button type="button" class="goal-card" data-goal="report-room">
+        <div class="goal-icon">📄</div>
+        <h3>Create a PDF / Business Deal Report Room</h3>
+        <p>Docling + Open WebUI report room. Convert PDFs to structured reports on :5001, serve on :3000.</p>
+        <div class="goal-meta">Docling CPU-pinned • Open WebUI → /var/lib/ai-os/reports</div>
+      </button>
+      <button type="button" class="goal-card" data-goal="upgrade-engine">
+        <div class="goal-icon">⚙️</div>
+        <h3>Upgrade AI-OS v3.0 Engine</h3>
+        <p>subagent.rs multi-CaMeL Blackboard, quantum_ising.rs dSB QUBO scheduler, MorphogenicShell.qml v2, .frag.qsb shader CI.</p>
+        <div class="goal-meta">Phase-2 tickets • Rust + QML + shader CI</div>
+      </button>
+    </div>
+    <div id="goal-prompt-hint" class="alert hidden mt">
+      <p>Click a card above to load its starter prompt template into the command palette.</p>
+    </div>
+  </section>
 
   <!-- GPU VRAM Quick View -->
   <div class="pc-banner mb" id="gpu-banner">
@@ -705,6 +743,39 @@
         </div>
       </section>
     </main>
+
+    <!-- Smart Guide & Next-Step Coach Drawer (Persistent Right-Side) -->
+    <aside class="smart-drawer" id="smart-drawer">
+      <div class="drawer-header">
+        <h3>Smart Guide &amp; Next-Step Coach</h3>
+        <button type="button" id="btn-drawer-collapse" class="btn-soft" title="Collapse drawer">↑</button>
+      </div>
+      <div class="drawer-body">
+        <div class="guide-section">
+          <div class="sub-label">What This Tab Does</div>
+          <p id="guide-tab-explanation" class="guide-text">Pick a goal card above to get started, or use the stepper to navigate Setup → Models → Updates → Build.</p>
+        </div>
+        <div class="guide-section mt">
+          <div class="sub-label">Setup Checklist</div>
+          <ul class="checklist" id="guide-checklist">
+            <li><input type="checkbox" id="chk-step-1" /><label>Choose your OS setup (Step 1)</label></li>
+            <li><input type="checkbox" id="chk-step-2" /><label>Pick offline AI models (Step 2)</label></li>
+            <li><input type="checkbox" id="chk-step-3" /><label>Check updates &amp; library (Step 3)</label></li>
+            <li><input type="checkbox" id="chk-step-4" /><label>Build &amp; install (Step 4)</label></li>
+          </ul>
+        </div>
+        <div class="guide-section mt">
+          <div class="sub-label">Next Button to Click</div>
+          <div class="next-button-hint" id="guide-next-button">
+            <span class="badge ok">Start here</span> Click a goal card above → then Continue to Local AI Models
+          </div>
+        </div>
+        <div class="guide-section mt">
+          <div class="sub-label">Plain-English Explainer</div>
+          <p id="guide-plain-english" class="guide-text">All checks run locally with zero cloud tokens. Your data never leaves this machine.</p>
+        </div>
+      </div>
+    </aside>
   </div>
 
   <!-- Global Command Palette (Ctrl+K) -->

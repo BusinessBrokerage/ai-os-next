@@ -1,0 +1,22 @@
+﻿{
+  "schema_version": "1.0",
+  "baseURLs": [
+    "http://127.0.0.1:8080/v1",
+    "http://127.0.0.1:8081/v1"
+  ],
+  "services": {
+    "aios-docling": {
+      "port": 8080,
+      "baseURL": "http://127.0.0.1:8080/v1",
+      "cpuPinned": true,
+      "cudaVisibleDevices": ""
+    },
+    "aios-reports": {
+      "port": 8081,
+      "baseURL": "http://127.0.0.1:8081/v1",
+      "reportsDir": "/var/lib/ai-os/reports"
+    }
+  },
+  "workstationCtl": "workstation/ai-os-workstation-ctl.sh"
+}
+

@@ -1,0 +1,41 @@
+﻿{
+  "schema_version": "1.0",
+  "name": "ai-os-next",
+  "slug": "ai-os-next",
+  "description": "AI-OS v3.0 — Next-generation local-first operating system engine with multi-CaMeL Blackboard, dSB QUBO scheduler, and MorphogenicShell HUD v2",
+  "phase": 2,
+  "tickets": [
+    {
+      "id": "P2-01",
+      "title": "subagent.rs multi-CaMeL Blackboard",
+      "tier": "tier2_builder",
+      "target_files": ["crates/ai-osd-core/src/subagent.rs"],
+      "goal": "Implement dual-channel BlackboardState with trusted_plan vs untrusted_observations, ModelKvPolicy, dynamic probed_smt_siblings, monotonic OR taint, merge_child_result, authorize_child_a2ui",
+      "verify_cmd": "cargo test -p ai-osd-core subagent::tests"
+    },
+    {
+      "id": "P2-02",
+      "title": "quantum_ising.rs dSB QUBO scheduler",
+      "tier": "tier2_builder",
+      "target_files": ["crates/ai-osd-core/src/quantum_ising.rs"],
+      "goal": "Pure-std symplectic Euler Discrete Simulated Bifurcation QUBO solver under 5,300/4,800 MB VRAM & 13,500 MB RAM caps",
+      "verify_cmd": "cargo test -p ai-osd-core quantum_ising::tests"
+    },
+    {
+      "id": "P2-03",
+      "title": "reactive MorphogenicShell.qml v2",
+      "tier": "tier2_builder",
+      "target_files": ["hud/MorphogenicShell.qml"],
+      "goal": "Add reactive hudMode, cardX, cardY, targetX, targetY, scrollDepth (0..2), curved Bézier causal filament Canvas, mask: Region, 4px-inset blurRegion",
+      "verify_cmd": "python -c \"import pathlib; q=pathlib.Path('hud/MorphogenicShell.qml').read_text(); assert 'hudMode' in q and 'cardX' in q and 'scrollDepth' in q and 'bezierCurveTo' in q\""
+    },
+    {
+      "id": "P2-04",
+      "title": ".frag.qsb shader CI check",
+      "tier": "tier0_audit",
+      "target_files": ["hud/shaders/morphogenic_membrane.frag.qsb"],
+      "goal": "Verify shader CI check passes for MorphogenicShell fragment shader",
+      "verify_cmd": "python -c \"import pathlib; s=pathlib.Path('hud/shaders/morphogenic_membrane.frag.qsb').read_bytes(); assert b'\\r' not in s\""
+    }
+  ]
+}

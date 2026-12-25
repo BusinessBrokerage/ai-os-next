@@ -8,4 +8,6 @@ pub mod protocol;
 pub mod sandbox;
 pub mod scene;
 pub mod security;
+pub mod subagent;
+pub mod quantum_ising;
 pub mod varlink_events;

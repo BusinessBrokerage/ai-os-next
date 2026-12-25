@@ -1,0 +1,41 @@
+﻿{
+  "schema_version": "1.0",
+  "packs": [
+    {
+      "id": "pack-fullstack-2026",
+      "name": "Full-Stack 2026 Knowledge Pack",
+      "description": "Rust, TypeScript, React, QML, and systems programming knowledge for AI-OS v3.0 development",
+      "backend": "fts5",
+      "embedding_model": "local",
+      "path": "knowledge/packs/pack-fullstack-2026/",
+      "priority": 1
+    },
+    {
+      "id": "pack-linux-kernel-wayland",
+      "name": "Linux Kernel & Wayland Knowledge Pack",
+      "description": "Kernel internals, sched_ext, Landlock, SELinux, Wayland compositors, and display server knowledge",
+      "backend": "sqlite-vec",
+      "embedding_model": "local",
+      "path": "knowledge/packs/pack-linux-kernel-wayland/",
+      "priority": 2
+    },
+    {
+      "id": "pack-business-reports",
+      "name": "Business Reports Knowledge Pack",
+      "description": "Docling PDF conversion, Open WebUI report rooms, deal room templates, and business intelligence",
+      "backend": "fts5",
+      "embedding_model": "local",
+      "path": "knowledge/packs/pack-business-reports/",
+      "priority": 3
+    },
+    {
+      "id": "pack-custom-drop",
+      "name": "Custom Drop-In Knowledge Pack",
+      "description": "User-defined custom knowledge source for project-specific documentation",
+      "backend": "fts5",
+      "embedding_model": "local",
+      "path": "knowledge/packs/pack-custom-drop/",
+      "priority": 4
+    }
+  ]
+}

@@ -40,6 +40,8 @@ pub enum IntentVerb {
     PromoteSkill,
     LoadKernelModule,
     NetworkConnect,
+    UpgradeBootc,
+    WriteScopedFile,
 }
 
 impl IntentVerb {
@@ -56,6 +58,8 @@ impl IntentVerb {
             "promote_skill" => Some(Self::PromoteSkill),
             "load_kernel_module" => Some(Self::LoadKernelModule),
             "network_connect" => Some(Self::NetworkConnect),
+            "upgrade_bootc" => Some(Self::UpgradeBootc),
+            "write_scoped_file" => Some(Self::WriteScopedFile),
             _ => None,
         }
     }
@@ -73,6 +77,8 @@ impl IntentVerb {
             Self::PromoteSkill => "promote_skill",
             Self::LoadKernelModule => "load_kernel_module",
             Self::NetworkConnect => "network_connect",
+            Self::UpgradeBootc => "upgrade_bootc",
+            Self::WriteScopedFile => "write_scoped_file",
         }
     }
 
@@ -85,7 +91,10 @@ impl IntentVerb {
 
     /// Verbs that always require human confirmation regardless of taint state.
     pub fn always_requires_hitl(self) -> bool {
-        matches!(self, Self::PromoteSkill | Self::LoadKernelModule)
+        matches!(
+            self,
+            Self::PromoteSkill | Self::LoadKernelModule | Self::UpgradeBootc
+        )
     }
 }
 
@@ -163,12 +172,15 @@ pub fn is_safe_target(target: &str) -> bool {
 }
 
 /// Strict allowlist for systemd units that `ControlService` may manage.
-/// Only `aios-*`, `ai-gpu-router.service`, `ollama.service`, and `podman.socket` are permitted.
+/// Only `aios-*` plus known AI-OS/runtime units are permitted.
 pub fn is_allowed_service(unit: &str) -> bool {
     if unit.is_empty() || unit.len() > 64 {
         return false;
     }
     if unit.contains("..") || unit.contains('/') || unit.contains(';') || unit.contains('|') {
+        return false;
+    }
+    if unit.bytes().any(|b| b.is_ascii_control() || b.is_ascii_whitespace()) {
         return false;
     }
     // aios-* prefix is allowed
@@ -177,18 +189,45 @@ pub fn is_allowed_service(unit: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'));
     }
-    // Exact-match named services
+    // Exact-match named AI-OS/runtime services
     matches!(
         unit,
-        "ai-gpu-router.service" | "ollama.service" | "podman.socket"
+        "ai-gpu-router.service"
+            | "ai-cpu-router.service"
+            | "ai-osd.service"
+            | "ai-voice.service"
+            | "ai-hw-probe.service"
+            | "ai-os-airgap.service"
+            | "ai-os-thermal-guard.service"
+            | "ai-os-thermal-guard.timer"
+            | "ai-os-ghostpill.service"
+            | "ollama.service"
+            | "podman.socket"
     )
+}
+
+/// Strict allowlist for Podman container names/IDs passed to `InspectContainer`.
+/// Forbids leading `-` to prevent option injection even though argv is fixed.
+pub fn is_allowed_container(target: &str) -> bool {
+    if target.is_empty() || target.len() > 128 || target.starts_with('-') {
+        return false;
+    }
+    if target.contains("..") {
+        return false;
+    }
+    target
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
 /// Returns true if a path is inside the scoped read/write jail.
 /// Allowed roots: `/var/home`, `/var/lib/aios`, `/tmp/aios-test` (tests only).
 pub fn is_scoped_path(path: &str) -> bool {
     let normalized = path.replace('\\', "/");
-    // Reject traversal and absolute escapes
+    // Reject NUL/control bytes, traversal, and absolute escapes
+    if normalized.is_empty() || normalized.bytes().any(|b| b == 0 || b < 0x20) {
+        return false;
+    }
     if normalized.contains("..") {
         return false;
     }
@@ -351,6 +390,57 @@ mod tests {
             gate.evaluate(&req, &[TrustLevel::TrustedUser]),
             IntentDecision::RequireHumanApproval
         );
+    }
+
+    #[test]
+    fn bootc_upgrade_and_scoped_write_require_hitl() {
+        let gate = IntentGate::default();
+        let upgrade = IntentRequest {
+            verb: IntentVerb::UpgradeBootc,
+            target: "bootc".to_string(),
+        };
+        assert_eq!(
+            gate.evaluate(&upgrade, &[TrustLevel::TrustedUser]),
+            IntentDecision::RequireHumanApproval
+        );
+        assert_eq!(
+            IntentVerb::parse("upgrade_bootc"),
+            Some(IntentVerb::UpgradeBootc)
+        );
+        assert_eq!(IntentVerb::UpgradeBootc.as_str(), "upgrade_bootc");
+        assert!(IntentVerb::UpgradeBootc.is_mutating());
+        assert!(IntentVerb::UpgradeBootc.always_requires_hitl());
+
+        let write = IntentRequest {
+            verb: IntentVerb::WriteScopedFile,
+            target: "scoped-write".to_string(),
+        };
+        assert_eq!(
+            gate.evaluate(&write, &[TrustLevel::TrustedUser]),
+            IntentDecision::AllowExecute
+        );
+        assert_eq!(
+            gate.evaluate(&write, &[TrustLevel::TrustedUser, TrustLevel::TaintedExternal]),
+            IntentDecision::RequireHumanApproval
+        );
+        assert_eq!(
+            IntentVerb::parse("write_scoped_file"),
+            Some(IntentVerb::WriteScopedFile)
+        );
+    }
+
+    #[test]
+    fn container_target_allowlist_blocks_option_injection() {
+        assert!(is_allowed_container("abc123"));
+        assert!(is_allowed_container("my_container-1.0"));
+        assert!(is_allowed_container(&"a".repeat(64)));
+        assert!(!is_allowed_container(""));
+        assert!(!is_allowed_container("-rf"));
+        assert!(!is_allowed_container("--all"));
+        assert!(!is_allowed_container("a/b"));
+        assert!(!is_allowed_container("a;rm"));
+        assert!(!is_allowed_container(".."));
+        assert!(!is_allowed_container(&"a".repeat(129)));
     }
 
     #[test]

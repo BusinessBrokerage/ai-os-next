@@ -16,6 +16,8 @@ pub enum RpcMethod {
     ListContainers,
     ScopedReadFile,
     ScopedWriteFile,
+    UpgradeBootc,
+    InspectContainer,
 }
 
 impl RpcMethod {
@@ -31,6 +33,8 @@ impl RpcMethod {
             Self::ListContainers => "org.aios.Engine.ListContainers",
             Self::ScopedReadFile => "org.aios.Engine.ScopedReadFile",
             Self::ScopedWriteFile => "org.aios.Engine.ScopedWriteFile",
+            Self::UpgradeBootc => "org.aios.Engine.UpgradeBootc",
+            Self::InspectContainer => "org.aios.Engine.InspectContainer",
         }
     }
 }
@@ -146,6 +150,38 @@ mod tests {
             RequestPriority::InteractiveUser,
             RequestPriority::InteractiveUser
         ));
+    }
+
+    #[test]
+    fn declares_os_execution_rpc_method_names() {
+        assert_eq!(
+            RpcMethod::SystemStatus.as_str(),
+            "org.aios.Engine.SystemStatus"
+        );
+        assert_eq!(
+            RpcMethod::ControlService.as_str(),
+            "org.aios.Engine.ControlService"
+        );
+        assert_eq!(
+            RpcMethod::ListContainers.as_str(),
+            "org.aios.Engine.ListContainers"
+        );
+        assert_eq!(
+            RpcMethod::InspectContainer.as_str(),
+            "org.aios.Engine.InspectContainer"
+        );
+        assert_eq!(
+            RpcMethod::ScopedReadFile.as_str(),
+            "org.aios.Engine.ScopedReadFile"
+        );
+        assert_eq!(
+            RpcMethod::ScopedWriteFile.as_str(),
+            "org.aios.Engine.ScopedWriteFile"
+        );
+        assert_eq!(
+            RpcMethod::UpgradeBootc.as_str(),
+            "org.aios.Engine.UpgradeBootc"
+        );
     }
 
     #[test]

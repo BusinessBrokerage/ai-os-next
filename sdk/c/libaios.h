@@ -20,6 +20,8 @@ extern "C" {
 #define AIOS_METHOD_LIST_CONTAINERS "org.aios.Engine.ListContainers"
 #define AIOS_METHOD_SCOPED_READ_FILE "org.aios.Engine.ScopedReadFile"
 #define AIOS_METHOD_SCOPED_WRITE_FILE "org.aios.Engine.ScopedWriteFile"
+#define AIOS_METHOD_UPGRADE_BOOTC    "org.aios.Engine.UpgradeBootc"
+#define AIOS_METHOD_INSPECT_CONTAINER "org.aios.Engine.InspectContainer"
 
 typedef enum {
     AIOS_PRIORITY_BACKGROUND = 1,

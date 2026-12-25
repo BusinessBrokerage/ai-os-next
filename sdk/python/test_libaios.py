@@ -28,6 +28,8 @@ class LibAiosTest(unittest.TestCase):
         self.assertEqual(libaios.METHOD_LIST_CONTAINERS, "org.aios.Engine.ListContainers")
         self.assertEqual(libaios.METHOD_SCOPED_READ_FILE, "org.aios.Engine.ScopedReadFile")
         self.assertEqual(libaios.METHOD_SCOPED_WRITE_FILE, "org.aios.Engine.ScopedWriteFile")
+        self.assertEqual(libaios.METHOD_UPGRADE_BOOTC, "org.aios.Engine.UpgradeBootc")
+        self.assertEqual(libaios.METHOD_INSPECT_CONTAINER, "org.aios.Engine.InspectContainer")
 
     def test_system_status_and_list_containers(self) -> None:
         client = RecordingClient()
@@ -38,6 +40,27 @@ class LibAiosTest(unittest.TestCase):
         client.list_containers()
         self.assertEqual(
             client.calls[-1], (libaios.METHOD_LIST_CONTAINERS, {}, 2)
+        )
+
+    def test_upgrade_bootc_and_inspect_container_payloads(self) -> None:
+        client = RecordingClient()
+        client.upgrade_bootc(tainted=True)
+        self.assertEqual(
+            client.calls[-1],
+            (
+                libaios.METHOD_UPGRADE_BOOTC,
+                {"tainted": True, "secret_read": False},
+                2,
+            ),
+        )
+        client.inspect_container("ai-osd-demo")
+        self.assertEqual(
+            client.calls[-1],
+            (
+                libaios.METHOD_INSPECT_CONTAINER,
+                {"container": "ai-osd-demo"},
+                2,
+            ),
         )
 
     def test_control_service_payload_and_taint_flag(self) -> None:

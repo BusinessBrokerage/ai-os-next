@@ -244,8 +244,35 @@ fn main() {
                 }
             }
         }
+        "upgrade-bootc" => {
+            let tainted = args.iter().any(|a| a == "--tainted");
+            let params = format!("{{\"tainted\":{tainted}}}");
+            let payload = call_daemon(RpcMethod::UpgradeBootc.as_str(), &params);
+            match payload {
+                Ok(p) => println!("{}", p),
+                Err(e) => {
+                    eprintln!("daemon error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         "list-containers" => {
             let payload = call_daemon(RpcMethod::ListContainers.as_str(), "{}");
+            match payload {
+                Ok(p) => println!("{}", p),
+                Err(e) => {
+                    eprintln!("daemon error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        "inspect-container" => {
+            if args.len() < 2 {
+                eprintln!("usage: ai-ctl inspect-container <name-or-id>");
+                std::process::exit(2);
+            }
+            let params = format!("{{\"container\":\"{}\"}}", json_escape(&args[1]));
+            let payload = call_daemon(RpcMethod::InspectContainer.as_str(), &params);
             match payload {
                 Ok(p) => println!("{}", p),
                 Err(e) => {
@@ -292,7 +319,7 @@ fn main() {
             }
         }
         other => {
-            eprintln!("unknown command: {other}\ncommands: status | probe [--external-monitor] [--battery] | preset [--external-monitor] [--battery] | psi [--sample <text>] | thermal [--cpu <c>] [--gpu <c>] [--battery] | plan-inference [--difficulty reflex|standard|architectural|long] [--context <hint>] [--external-monitor] [--battery] | eval <verb> <target> [--tainted] | system-status | control-service <verb> <unit> [--tainted] | list-containers | scoped-read <path> | scoped-write <path> <content>");
+            eprintln!("unknown command: {other}\ncommands: status | probe [--external-monitor] [--battery] | preset [--external-monitor] [--battery] | psi [--sample <text>] | thermal [--cpu <c>] [--gpu <c>] [--battery] | plan-inference [--difficulty reflex|standard|architectural|long] [--context <hint>] [--external-monitor] [--battery] | eval <verb> <target> [--tainted] | system-status | upgrade-bootc [--tainted] | control-service <verb> <unit> [--tainted] | list-containers | inspect-container <name-or-id> | scoped-read <path> | scoped-write <path> <content>");
             std::process::exit(2);
         }
     }

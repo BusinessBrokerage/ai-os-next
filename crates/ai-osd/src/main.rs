@@ -1,4 +1,6 @@
 use std::io::{BufRead, Write};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 #[allow(dead_code)]
 mod btrfs_snapshot;
@@ -12,9 +14,16 @@ use ai_osd_core::hardware::{
     KvQuant, TaskDifficulty, ThermalReading,
 };
 use ai_osd_core::intent::{
-    is_allowed_service, is_scoped_path, is_safe_target, is_sensitive_path, IntentDecision,
-    IntentGate, IntentRequest, IntentVerb, TrustLevel,
+    is_allowed_container, is_allowed_service, is_scoped_path, is_safe_target, is_sensitive_path,
+    IntentDecision, IntentGate, IntentRequest, IntentVerb, TrustLevel,
 };
+
+/// Maximum stdout/stderr bytes captured from a fixed-argv OS helper command.
+const COMMAND_OUTPUT_CAP_BYTES: usize = 64 * 1024;
+/// Hard timeout for fixed-argv OS helper commands.
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
+/// Maximum scoped file read/write size (bytes).
+const MAX_SCOPED_FILE_BYTES: usize = 1024 * 1024;
 use ai_osd_core::protocol::{format_response_json, RpcMethod, DEFAULT_SOCKET_PATH};
 
 /// Escapes a string for safe embedding inside a JSON string literal.
@@ -89,22 +98,355 @@ fn extract_json_bool(raw: &str, key: &str) -> Option<bool> {
     None
 }
 
-/// Fixed-argv command runner: executes `cmd` with `args` (no shell), captures stdout.
+fn read_stream_capped<R: std::io::Read>(mut reader: R, tx: mpsc::Sender<Vec<u8>>) {
+    let mut buf = [0u8; 4096];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                if tx.send(buf[..n].to_vec()).is_err() {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+fn drain_command_stream(
+    rx: &mpsc::Receiver<Vec<u8>>,
+    buf: &mut Vec<u8>,
+    overflow: &mut bool,
+    closed: &mut bool,
+) {
+    if *closed {
+        return;
+    }
+    loop {
+        match rx.try_recv() {
+            Ok(chunk) => {
+                let remaining = COMMAND_OUTPUT_CAP_BYTES.saturating_sub(buf.len());
+                if chunk.len() > remaining {
+                    buf.extend_from_slice(&chunk[..remaining]);
+                    *overflow = true;
+                } else {
+                    buf.extend_from_slice(&chunk);
+                }
+            }
+            Err(mpsc::TryRecvError::Empty) => break,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                *closed = true;
+                break;
+            }
+        }
+    }
+}
+
+fn truncate_error_detail(raw: &str, max_chars: usize) -> String {
+    let mut out: String = raw.chars().take(max_chars).collect();
+    if raw.chars().nth(max_chars).is_some() {
+        out.push_str("...");
+    }
+    out
+}
+
+/// Fixed-argv command runner: executes `cmd` with `args` (no shell), no stdin,
+/// bounded output capture, and a hard timeout.
 fn run_fixed_argv(cmd: &str, args: &[&str]) -> Result<String, String> {
-    let output = std::process::Command::new(cmd)
+    use std::process::{Command, Stdio};
+
+    let mut child = Command::new(cmd)
         .args(args)
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("failed to spawn {cmd}: {e}"))?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| format!("{cmd} missing stdout pipe"))?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| format!("{cmd} missing stderr pipe"))?;
+
+    let (out_tx, out_rx) = mpsc::channel::<Vec<u8>>();
+    let (err_tx, err_rx) = mpsc::channel::<Vec<u8>>();
+    std::thread::spawn(move || read_stream_capped(stdout, out_tx));
+    std::thread::spawn(move || read_stream_capped(stderr, err_tx));
+
+    let deadline = Instant::now() + COMMAND_TIMEOUT;
+    let mut out_buf = Vec::new();
+    let mut err_buf = Vec::new();
+    let mut out_overflow = false;
+    let mut err_overflow = false;
+    let mut out_closed = false;
+    let mut err_closed = false;
+
+    let status = loop {
+        drain_command_stream(&out_rx, &mut out_buf, &mut out_overflow, &mut out_closed);
+        drain_command_stream(&err_rx, &mut err_buf, &mut err_overflow, &mut err_closed);
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|e| format!("failed to wait for {cmd}: {e}"))?
+        {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!(
+                "{cmd} timed out after {:.1}s",
+                COMMAND_TIMEOUT.as_secs_f64()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+
+    // Give detached pipe readers a brief window to flush output after child exit.
+    let grace = Instant::now() + Duration::from_millis(500);
+    while (!out_closed || !err_closed) && Instant::now() < grace {
+        drain_command_stream(&out_rx, &mut out_buf, &mut out_overflow, &mut out_closed);
+        drain_command_stream(&err_rx, &mut err_buf, &mut err_overflow, &mut err_closed);
+        if out_closed && err_closed {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    if out_overflow || err_overflow {
+        return Err(format!(
+            "{cmd} output exceeded {COMMAND_OUTPUT_CAP_BYTES} byte cap"
+        ));
+    }
+    if status.success() {
+        Ok(String::from_utf8_lossy(&out_buf).trim().to_string())
     } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stderr_text = String::from_utf8_lossy(&err_buf);
+        let stdout_text = String::from_utf8_lossy(&out_buf);
+        let detail = if stderr_text.trim().is_empty() {
+            stdout_text.trim()
+        } else {
+            stderr_text.trim()
+        };
         Err(format!(
             "{cmd} exited {}: {}",
-            output.status.code().unwrap_or(-1),
-            stderr.trim()
+            status.code().unwrap_or(-1),
+            truncate_error_detail(detail, 512)
         ))
     }
+}
+
+/// Returns true when `raw` is a single balanced JSON object/array container.
+fn is_valid_json_container(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let mut stack = Vec::new();
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut root_closed = false;
+    for ch in trimmed.chars() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => {
+                if root_closed {
+                    return false;
+                }
+                in_string = true;
+            }
+            '{' | '[' => {
+                if root_closed {
+                    return false;
+                }
+                stack.push(ch);
+            }
+            '}' => {
+                if stack.pop() != Some('{') {
+                    return false;
+                }
+                if stack.is_empty() {
+                    root_closed = true;
+                }
+            }
+            ']' => {
+                if stack.pop() != Some('[') {
+                    return false;
+                }
+                if stack.is_empty() {
+                    root_closed = true;
+                }
+            }
+            c if c.is_whitespace() => {}
+            _ => {
+                if stack.is_empty() {
+                    return false;
+                }
+            }
+        }
+    }
+    !in_string && stack.is_empty() && root_closed
+}
+
+fn is_json_array(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    trimmed.starts_with('[') && trimmed.ends_with(']') && is_valid_json_container(trimmed)
+}
+
+/// Removes formatting whitespace outside JSON strings without altering values.
+fn minify_json(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut in_string = false;
+    let mut escaped = false;
+    for ch in raw.chars() {
+        if in_string {
+            out.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+        } else if ch == '"' {
+            in_string = true;
+            out.push(ch);
+        } else if !ch.is_whitespace() {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn parse_proc_meminfo_mb(raw: &str) -> (Option<u64>, Option<u64>) {
+    let mut total = None;
+    let mut available = None;
+    for line in raw.lines() {
+        let mut parts = line.split_whitespace();
+        match parts.next() {
+            Some("MemTotal:") => {
+                total = parts
+                    .next()
+                    .and_then(|kb| kb.parse::<u64>().ok())
+                    .map(|kb| kb / 1024);
+            }
+            Some("MemAvailable:") => {
+                available = parts
+                    .next()
+                    .and_then(|kb| kb.parse::<u64>().ok())
+                    .map(|kb| kb / 1024);
+            }
+            _ => {}
+        }
+    }
+    (total, available)
+}
+
+fn read_proc_meminfo_mb() -> (Option<u64>, Option<u64>) {
+    std::fs::read_to_string("/proc/meminfo")
+        .map(|raw| parse_proc_meminfo_mb(&raw))
+        .unwrap_or((None, None))
+}
+
+fn parse_proc_loadavg(raw: &str) -> Option<(f64, f64, f64)> {
+    let mut parts = raw.split_whitespace();
+    let one = parts.next()?.parse::<f64>().ok()?;
+    let five = parts.next()?.parse::<f64>().ok()?;
+    let fifteen = parts.next()?.parse::<f64>().ok()?;
+    Some((one, five, fifteen))
+}
+
+fn read_proc_loadavg_fields() -> [String; 3] {
+    let unavailable = || "unavailable".to_string();
+    match std::fs::read_to_string("/proc/loadavg") {
+        Ok(raw) => match parse_proc_loadavg(&raw) {
+            Some((one, five, fifteen)) => [one.to_string(), five.to_string(), fifteen.to_string()],
+            None => [unavailable(), unavailable(), unavailable()],
+        },
+        Err(_) => [unavailable(), unavailable(), unavailable()],
+    }
+}
+
+fn opt_u64_json(value: Option<u64>) -> String {
+    value.map_or_else(|| "null".to_string(), |v| v.to_string())
+}
+
+fn parse_thermal_millideg_c(raw: &str) -> Option<f32> {
+    let milli = raw.trim().parse::<i32>().ok()?;
+    let celsius = milli as f32 / 1000.0;
+    if (0.0..=150.0).contains(&celsius) {
+        Some(celsius)
+    } else {
+        None
+    }
+}
+
+fn read_max_thermal_zone_c() -> Option<f32> {
+    let entries = std::fs::read_dir("/sys/class/thermal").ok()?;
+    let mut max_temp: Option<f32> = None;
+    for entry in entries.flatten() {
+        if !entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("thermal_zone")
+        {
+            continue;
+        }
+        if let Ok(text) = std::fs::read_to_string(entry.path().join("temp")) {
+            if let Some(celsius) = parse_thermal_millideg_c(&text) {
+                max_temp = Some(max_temp.map_or(celsius, |m| m.max(celsius)));
+            }
+        }
+    }
+    max_temp
+}
+
+fn read_gpu_temp_c() -> Option<f32> {
+    let drm_entries = std::fs::read_dir("/sys/class/drm").ok()?;
+    for entry in drm_entries.flatten() {
+        let hwmon_dir = entry.path().join("device/hwmon");
+        let Ok(hwmons) = std::fs::read_dir(hwmon_dir) else {
+            continue;
+        };
+        for hwmon in hwmons.flatten() {
+            if let Ok(text) = std::fs::read_to_string(hwmon.path().join("temp1_input")) {
+                if let Some(celsius) = parse_thermal_millideg_c(&text) {
+                    return Some(celsius);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn parse_ac_online(raw: &str) -> Option<bool> {
+    raw.trim().parse::<u8>().ok().map(|v| v == 1)
+}
+
+fn read_ac_online() -> bool {
+    for path in [
+        "/sys/class/power_supply/AC/online",
+        "/sys/class/power_supply/ACAD/online",
+        "/sys/class/power_supply/AC0/online",
+    ] {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            if let Some(online) = parse_ac_online(&text) {
+                return online;
+            }
+        }
+    }
+    true
 }
 
 /// Reads `/proc/uptime` and returns seconds as f64, or "unavailable" on failure.
@@ -120,36 +462,13 @@ fn read_proc_uptime() -> String {
     }
 }
 
-/// Reads `/proc/loadavg` and returns the 1-minute load as string, or "unavailable".
-fn read_proc_loadavg() -> String {
-    match std::fs::read_to_string("/proc/loadavg") {
-        Ok(content) => content
-            .split_whitespace()
-            .next()
-            .and_then(|s| s.parse::<f64>().ok())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| "unavailable".to_string()),
-        Err(_) => "unavailable".to_string(),
-    }
-}
-
 /// Live hardware probe: reads /proc/meminfo + /sys on Linux, falls back to
-/// the RTX 3060 stub on non-Linux or when sysfs is unavailable.
+/// the RTX 3060 reference profile on non-Linux or when GPU telemetry is absent.
 fn live_hardware_json() -> String {
     #[cfg(target_os = "linux")]
     {
         // Read /proc/meminfo for total RAM
-        let total_ram_mb = std::fs::read_to_string("/proc/meminfo")
-            .ok()
-            .and_then(|content| {
-                content
-                    .lines()
-                    .find(|l| l.starts_with("MemTotal:"))
-                    .and_then(|l| l.split_whitespace().nth(1))
-                    .and_then(|kb| kb.parse::<u64>().ok())
-                    .map(|kb| kb / 1024)
-            })
-            .unwrap_or(16_384);
+        let total_ram_mb = read_proc_meminfo_mb().0.unwrap_or(16_384);
 
         // Detect external dGPU display via /sys/class/drm
         let external_dgpu_display = std::fs::read_dir("/sys/class/drm")
@@ -166,16 +485,12 @@ fn live_hardware_json() -> String {
             })
             .unwrap_or(false);
 
-        // Detect AC power
-        let on_ac_power = std::fs::read_to_string("/sys/class/power_supply/AC/online")
-            .or_else(|_| std::fs::read_to_string("/sys/class/power_supply/ACAD/online"))
-            .ok()
-            .and_then(|v| v.trim().parse::<u8>().ok())
-            .map(|v| v == 1)
-            .unwrap_or(true);
+        // Detect AC power from sysfs
+        let on_ac_power = read_ac_online();
 
-        // Detect discrete VRAM via nvidia-smi or AMD sysfs
-        let discrete_vram_mb = detect_linux_vram_mb();
+        // Detect discrete VRAM via nvidia-smi or AMD sysfs; preserve the
+        // reference 6 GB profile in GPU-less containers/CI runners.
+        let discrete_vram_mb = detect_linux_vram_mb().or(Some(6_144));
 
         // CPU topology
         let mut cpu_entries = Vec::new();
@@ -183,7 +498,9 @@ fn live_hardware_json() -> String {
             for entry in read_dir.flatten() {
                 let name = entry.file_name().to_string_lossy().to_string();
                 if name.starts_with("cpu") && name[3..].bytes().all(|b| b.is_ascii_digit()) {
-                    if let Ok(text) = std::fs::read_to_string(entry.path().join("topology/core_cpus_list")) {
+                    if let Ok(text) =
+                        std::fs::read_to_string(entry.path().join("topology/core_cpus_list"))
+                    {
                         cpu_entries.push(text);
                     }
                 }
@@ -205,14 +522,11 @@ fn live_hardware_json() -> String {
             on_ac_power,
         };
         let profile = compute_profile(&input);
-        render_hardware_json(&profile)
-            .replace('\n', "")
-            .replace("  ", "")
-            .replace(": ", ":")
+        minify_json(&render_hardware_json(&profile))
     }
     #[cfg(not(target_os = "linux"))]
     {
-        // Non-Linux fallback: RTX 3060 stub
+        // Non-Linux fallback: RTX 3060 reference profile
         let entries = [
             "0,8", "1,9", "2,10", "3,11", "4,12", "5,13", "6,14", "7,15",
         ];
@@ -224,10 +538,7 @@ fn live_hardware_json() -> String {
             external_dgpu_display: false,
             on_ac_power: true,
         });
-        render_hardware_json(&profile)
-            .replace('\n', "")
-            .replace("  ", "")
-            .replace(": ", ":")
+        minify_json(&render_hardware_json(&profile))
     }
 }
 
@@ -279,33 +590,77 @@ fn parse_nvidia_smi_total_mb(raw: &str) -> Option<u64> {
         .filter(|mb| *mb > 0)
 }
 
-/// Current status payload — includes live uptime/loadavg.
+/// Evaluates the thermal policy from live /sys telemetry (or safe fallbacks).
+fn current_thermal_action() -> &'static str {
+    let reading = ThermalReading {
+        cpu_temp_c: read_max_thermal_zone_c().unwrap_or(65.0),
+        gpu_temp_c: read_gpu_temp_c().unwrap_or(60.0),
+        on_ac_power: read_ac_online(),
+    };
+    evaluate_thermal_policy(&reading).as_str()
+}
+
+/// Current status payload: includes live /proc pressure, memory, uptime, loadavg,
+/// and thermal telemetry.
 fn current_status_payload() -> String {
     let psi_action = std::fs::read_to_string("/proc/pressure/memory")
         .ok()
         .and_then(|s| parse_psi_memory(&s))
         .map(|r| evaluate_memory_pressure(&r).as_str())
         .unwrap_or("UNKNOWN");
-    let thermal_action = evaluate_thermal_policy(&ThermalReading {
-        cpu_temp_c: 65.0,
-        gpu_temp_c: 60.0,
-        on_ac_power: true,
-    })
-    .as_str();
+    let thermal_action = current_thermal_action();
+    let (mem_total_mb, mem_available_mb) = read_proc_meminfo_mb();
+    let [load1, load5, load15] = read_proc_loadavg_fields();
     format!(
-        "{{\"version\":\"3.0.0\",\"socket\":\"{}\",\"status\":\"serving\",\"psi_action\":\"{}\",\"thermal_action\":\"{}\",\"uptime_s\":\"{}\",\"loadavg_1m\":\"{}\"}}",
+        "{{\"version\":\"3.0.0\",\"socket\":\"{}\",\"status\":\"serving\",\"psi_action\":\"{}\",\"thermal_action\":\"{}\",\"uptime_s\":\"{}\",\"loadavg_1m\":\"{}\",\"loadavg_5m\":\"{}\",\"loadavg_15m\":\"{}\",\"mem_total_mb\":{},\"mem_available_mb\":{}}}",
         DEFAULT_SOCKET_PATH,
         psi_action,
         thermal_action,
         read_proc_uptime(),
-        read_proc_loadavg()
+        load1,
+        load5,
+        load15,
+        opt_u64_json(mem_total_mb),
+        opt_u64_json(mem_available_mb)
     )
 }
 
-/// Canonicalizes and jails a file path to the scoped roots. Resolves symlinks
-/// on the nearest existing ancestor so a symlink inside a jail root cannot
-/// escape the jail for a not-yet-existing target file.
-fn jail_path(raw: &str) -> Result<std::path::PathBuf, String> {
+/// Validates a raw scoped path and resolves/canonicalizes it for reading.
+/// Symlinks are fully resolved and must still land inside an allowed root.
+fn resolve_scoped_read_path(raw: &str) -> Result<std::path::PathBuf, String> {
+    if !is_scoped_path(raw) {
+        return Err(format!("path outside scoped jail: {raw}"));
+    }
+    if is_sensitive_path(raw) {
+        return Err(format!("sensitive path blocked: {raw}"));
+    }
+    let canonical = std::fs::canonicalize(raw)
+        .map_err(|e| format!("canonicalize failed: {e}"))?;
+    let canonical_str = canonical.to_string_lossy().to_string();
+    if !is_scoped_path(&canonical_str) {
+        return Err(format!("canonical path outside scoped jail: {canonical_str}"));
+    }
+    if is_sensitive_path(&canonical_str) {
+        return Err(format!("sensitive path blocked: {canonical_str}"));
+    }
+    let metadata = std::fs::symlink_metadata(&canonical)
+        .map_err(|e| format!("metadata failed: {e}"))?;
+    if !metadata.is_file() {
+        return Err("not a regular file".to_string());
+    }
+    if metadata.len() > MAX_SCOPED_FILE_BYTES as u64 {
+        return Err(format!(
+            "file exceeds {MAX_SCOPED_FILE_BYTES} byte cap"
+        ));
+    }
+    Ok(canonical)
+}
+
+/// Validates a raw scoped path for writing without traversing symlinks.
+/// The nearest existing ancestor (using symlink_metadata so dangling links are
+/// not skipped) is canonicalized and checked against the jail before creating
+/// missing parent directories, then the final path is re-checked.
+fn resolve_scoped_write_path(raw: &str) -> Result<std::path::PathBuf, String> {
     if !is_scoped_path(raw) {
         return Err(format!("path outside scoped jail: {raw}"));
     }
@@ -315,30 +670,84 @@ fn jail_path(raw: &str) -> Result<std::path::PathBuf, String> {
     let path = std::path::Path::new(raw);
     let mut existing = path;
     let mut suffix = Vec::new();
-    while !existing.exists() {
-        let Some(name) = existing.file_name() else {
-            return Err(format!("path outside scoped jail: {raw}"));
-        };
-        suffix.push(name.to_os_string());
-        let Some(parent) = existing.parent() else {
-            return Err(format!("path outside scoped jail: {raw}"));
-        };
-        existing = parent;
+    loop {
+        match std::fs::symlink_metadata(existing) {
+            Ok(_) => break,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                let Some(name) = existing.file_name() else {
+                    return Err(format!("path outside scoped jail: {raw}"));
+                };
+                suffix.push(name.to_os_string());
+                let Some(parent) = existing.parent() else {
+                    return Err(format!("path outside scoped jail: {raw}"));
+                };
+                existing = parent;
+            }
+            Err(err) => return Err(format!("metadata failed: {err}")),
+        }
     }
-    let mut canonical = existing
+    let mut planned = existing
         .canonicalize()
         .map_err(|e| format!("canonicalize failed: {e}"))?;
     for part in suffix.iter().rev() {
-        canonical.push(part);
+        planned.push(part);
     }
-    let canonical_str = canonical.to_string_lossy().to_string();
-    if !is_scoped_path(&canonical_str) {
-        return Err(format!("canonical path outside scoped jail: {canonical_str}"));
+    let planned_str = planned.to_string_lossy().to_string();
+    if !is_scoped_path(&planned_str) {
+        return Err(format!("canonical path outside scoped jail: {planned_str}"));
     }
-    if is_sensitive_path(&canonical_str) {
-        return Err(format!("sensitive path blocked: {canonical_str}"));
+    if is_sensitive_path(&planned_str) {
+        return Err(format!("sensitive path blocked: {planned_str}"));
     }
-    Ok(canonical)
+    let Some(file_name) = planned.file_name().map(|n| n.to_os_string()) else {
+        return Err(format!("invalid target file: {raw}"));
+    };
+    let Some(parent) = planned.parent() else {
+        return Err(format!("path outside scoped jail: {raw}"));
+    };
+    std::fs::create_dir_all(parent).map_err(|e| format!("create_dir_all failed: {e}"))?;
+    let canonical_parent =
+        std::fs::canonicalize(parent).map_err(|e| format!("canonicalize failed: {e}"))?;
+    let parent_str = canonical_parent.to_string_lossy().to_string();
+    if !is_scoped_path(&parent_str) || is_sensitive_path(&parent_str) {
+        return Err(format!("canonical path outside scoped jail: {parent_str}"));
+    }
+    let target = canonical_parent.join(file_name);
+    let target_str = target.to_string_lossy().to_string();
+    if is_sensitive_path(&target_str) {
+        return Err(format!("sensitive path blocked: {target_str}"));
+    }
+    match std::fs::symlink_metadata(&target) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.is_file() {
+                return Err("refusing to overwrite non-regular file".to_string());
+            }
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => return Err(format!("metadata failed: {err}")),
+    }
+    Ok(target)
+}
+
+fn gate_denial_error(decision: IntentDecision) -> Option<&'static str> {
+    match decision {
+        IntentDecision::RequireHumanApproval => Some("require_human_approval"),
+        IntentDecision::DenyCircuitBreakerLocked => Some("circuit_breaker_locked"),
+        IntentDecision::DenyInvalidSyntax => Some("invalid_intent"),
+        IntentDecision::DenySecretExfiltration => Some("deny_secret_exfiltration"),
+        IntentDecision::AllowCached | IntentDecision::AllowExecute => None,
+    }
+}
+
+fn taint_vector(tainted: bool, secret_read: bool) -> Vec<TrustLevel> {
+    let mut taints = vec![TrustLevel::TrustedUser];
+    if tainted {
+        taints.push(TrustLevel::TaintedExternal);
+    }
+    if secret_read {
+        taints.push(TrustLevel::TaintedSecretRead);
+    }
+    taints
 }
 
 /// Dispatches a single newline-delimited JSON-RPC frame through `IntentGate`.
@@ -385,18 +794,58 @@ pub fn handle_rpc_line(line: &str, gate: &IntentGate) -> String {
         }
         m if m == RpcMethod::SystemStatus.as_str() => {
             // Run fixed-argv `bootc status --json` (graceful container fallback)
-            let bootc_status = run_fixed_argv("bootc", &["status", "--json"]);
-            let bootc_json = match &bootc_status {
-                Ok(s) if !s.is_empty() => s.as_str(),
-                _ => "{}",
-            };
+            let bootc_json = run_fixed_argv("bootc", &["status", "--json"])
+                .ok()
+                .filter(|s| is_valid_json_container(s))
+                .unwrap_or_else(|| "{}".to_string());
+            let (mem_total_mb, mem_available_mb) = read_proc_meminfo_mb();
+            let [load1, load5, load15] = read_proc_loadavg_fields();
             let payload = format!(
-                "{{\"bootc_status\":{},\"uptime_s\":\"{}\",\"loadavg_1m\":\"{}\"}}",
+                "{{\"bootc_status\":{},\"uptime_s\":\"{}\",\"loadavg_1m\":\"{}\",\"loadavg_5m\":\"{}\",\"loadavg_15m\":\"{}\",\"mem_total_mb\":{},\"mem_available_mb\":{}}}",
                 bootc_json,
                 read_proc_uptime(),
-                read_proc_loadavg()
+                load1,
+                load5,
+                load15,
+                opt_u64_json(mem_total_mb),
+                opt_u64_json(mem_available_mb)
             );
             format_response_json(RpcMethod::SystemStatus, true, &payload)
+        }
+        m if m == RpcMethod::UpgradeBootc.as_str() => {
+            let tainted = extract_json_bool(trimmed, "tainted").unwrap_or(false);
+            let secret_read = extract_json_bool(trimmed, "secret_read").unwrap_or(false);
+            let taints = taint_vector(tainted, secret_read);
+            let decision = gate.evaluate(
+                &IntentRequest {
+                    verb: IntentVerb::UpgradeBootc,
+                    target: "bootc".to_string(),
+                },
+                &taints,
+            );
+            if let Some(code) = gate_denial_error(decision) {
+                return format_response_json(
+                    RpcMethod::UpgradeBootc,
+                    false,
+                    &format!("{{\"error\":\"{code}\"}}"),
+                );
+            }
+            match run_fixed_argv("bootc", &["upgrade"]) {
+                Ok(output) => {
+                    let payload = format!(
+                        "{{\"action\":\"upgrade\",\"ok\":true,\"output\":\"{}\"}}",
+                        json_escape(&output)
+                    );
+                    format_response_json(RpcMethod::UpgradeBootc, true, &payload)
+                }
+                Err(err) => {
+                    let payload = format!(
+                        "{{\"action\":\"upgrade\",\"ok\":false,\"error\":\"{}\"}}",
+                        json_escape(&err)
+                    );
+                    format_response_json(RpcMethod::UpgradeBootc, false, &payload)
+                }
+            }
         }
         m if m == RpcMethod::ControlService.as_str() => {
             let verb_str = extract_json_str(trimmed, "verb").unwrap_or_default();
@@ -404,18 +853,16 @@ pub fn handle_rpc_line(line: &str, gate: &IntentGate) -> String {
             // IntentGate: block tainted/external on mutating actions
             let tainted = extract_json_bool(trimmed, "tainted").unwrap_or(false);
             let secret_read = extract_json_bool(trimmed, "secret_read").unwrap_or(false);
-
-            let mut taints = vec![TrustLevel::TrustedUser];
-            if tainted {
-                taints.push(TrustLevel::TaintedExternal);
-            }
-            if secret_read {
-                taints.push(TrustLevel::TaintedSecretRead);
-            }
+            let taints = taint_vector(tainted, secret_read);
 
             let is_mutating = matches!(verb_str.as_str(), "start" | "stop" | "restart");
+            let intent_verb = if is_mutating {
+                IntentVerb::RestartSystemService
+            } else {
+                IntentVerb::QueryStatus
+            };
             let intent_req = IntentRequest {
-                verb: IntentVerb::RestartSystemService,
+                verb: intent_verb,
                 target: unit.clone(),
             };
             let decision = gate.evaluate(&intent_req, &taints);
@@ -469,7 +916,7 @@ pub fn handle_rpc_line(line: &str, gate: &IntentGate) -> String {
                     );
                 }
             };
-            let result = run_fixed_argv("systemctl", &[systemctl_verb, "--no-pager", &unit]);
+            let result = run_fixed_argv("systemctl", &["--no-pager", systemctl_verb, &unit]);
             match result {
                 Ok(output) => {
                     let payload = format!(
@@ -495,7 +942,11 @@ pub fn handle_rpc_line(line: &str, gate: &IntentGate) -> String {
             let result = run_fixed_argv("podman", &["ps", "--format", "json"]);
             match result {
                 Ok(output) => {
-                    let containers = if output.is_empty() { "[]" } else { output.as_str() };
+                    let containers = if is_json_array(&output) {
+                        output.trim()
+                    } else {
+                        "[]"
+                    };
                     let payload = format!("{{\"containers\":{containers}}}");
                     format_response_json(RpcMethod::ListContainers, true, &payload)
                 }
@@ -505,11 +956,59 @@ pub fn handle_rpc_line(line: &str, gate: &IntentGate) -> String {
                 }
             }
         }
+        m if m == RpcMethod::InspectContainer.as_str() => {
+            let container = extract_json_str(trimmed, "container")
+                .or_else(|| extract_json_str(trimmed, "id"))
+                .or_else(|| extract_json_str(trimmed, "name"))
+                .unwrap_or_default();
+            if !is_allowed_container(&container) {
+                return format_response_json(
+                    RpcMethod::InspectContainer,
+                    false,
+                    "{\"error\":\"invalid_container\"}",
+                );
+            }
+            let result = run_fixed_argv("podman", &["container", "inspect", &container]);
+            match result {
+                Ok(output) if is_valid_json_container(&output) => {
+                    let payload = format!(
+                        "{{\"container\":\"{}\",\"inspect\":{}}}",
+                        json_escape(&container),
+                        output.trim()
+                    );
+                    format_response_json(RpcMethod::InspectContainer, true, &payload)
+                }
+                Ok(_) => format_response_json(
+                    RpcMethod::InspectContainer,
+                    false,
+                    "{\"error\":\"invalid_podman_json\"}",
+                ),
+                Err(err) => {
+                    let payload = format!(
+                        "{{\"container\":\"{}\",\"error\":\"{}\"}}",
+                        json_escape(&container),
+                        json_escape(&err)
+                    );
+                    format_response_json(RpcMethod::InspectContainer, false, &payload)
+                }
+            }
+        }
         m if m == RpcMethod::ScopedReadFile.as_str() => {
             let path = extract_json_str(trimmed, "path").unwrap_or_default();
-            match jail_path(&path) {
+            match resolve_scoped_read_path(&path) {
                 Ok(canonical) => match std::fs::read_to_string(&canonical) {
                     Ok(content) => {
+                        if content.len() > MAX_SCOPED_FILE_BYTES {
+                            let payload = format!(
+                                "{{\"path\":\"{}\",\"ok\":false,\"error\":\"file_too_large\"}}",
+                                json_escape(&canonical.to_string_lossy())
+                            );
+                            return format_response_json(
+                                RpcMethod::ScopedReadFile,
+                                false,
+                                &payload,
+                            );
+                        }
                         let payload = format!(
                             "{{\"path\":\"{}\",\"ok\":true,\"content\":\"{}\"}}",
                             json_escape(&canonical.to_string_lossy()),
@@ -548,44 +1047,33 @@ pub fn handle_rpc_line(line: &str, gate: &IntentGate) -> String {
                 );
                 return format_response_json(RpcMethod::ScopedWriteFile, false, &payload);
             }
-            // Write is a mutating action — gate taint via IntentGate using a
-            // dummy safe target (path already validated by is_scoped_path).
+            if content.len() > MAX_SCOPED_FILE_BYTES {
+                let payload = format!(
+                    "{{\"path\":\"{}\",\"ok\":false,\"error\":\"content_too_large\"}}",
+                    json_escape(&path)
+                );
+                return format_response_json(RpcMethod::ScopedWriteFile, false, &payload);
+            }
+            // Write is a mutating action: gate taint via IntentGate using a
+            // safe target (path syntax and size were validated separately).
             let tainted = extract_json_bool(trimmed, "tainted").unwrap_or(false);
             let secret_read = extract_json_bool(trimmed, "secret_read").unwrap_or(false);
-
-            let mut taints = vec![TrustLevel::TrustedUser];
-            if tainted {
-                taints.push(TrustLevel::TaintedExternal);
-            }
-            if secret_read {
-                taints.push(TrustLevel::TaintedSecretRead);
-            }
+            let taints = taint_vector(tainted, secret_read);
             let intent_req = IntentRequest {
-                verb: IntentVerb::SnapshotState,
+                verb: IntentVerb::WriteScopedFile,
                 target: "scoped-write".to_string(),
             };
             let decision = gate.evaluate(&intent_req, &taints);
-
-            if decision == IntentDecision::RequireHumanApproval {
+            if let Some(code) = gate_denial_error(decision) {
                 return format_response_json(
                     RpcMethod::ScopedWriteFile,
                     false,
-                    "{\"error\":\"require_human_approval\"}",
-                );
-            }
-            if decision == IntentDecision::DenySecretExfiltration {
-                return format_response_json(
-                    RpcMethod::ScopedWriteFile,
-                    false,
-                    "{\"error\":\"deny_secret_exfiltration\"}",
+                    &format!("{{\"error\":\"{code}\"}}"),
                 );
             }
 
-            match jail_path(&path) {
+            match resolve_scoped_write_path(&path) {
                 Ok(canonical) => {
-                    if let Some(parent) = canonical.parent() {
-                        let _ = std::fs::create_dir_all(parent);
-                    }
                     match std::fs::write(&canonical, &content) {
                         Ok(()) => {
                             let payload = format!(
@@ -616,6 +1104,23 @@ pub fn handle_rpc_line(line: &str, gate: &IntentGate) -> String {
             }
         }
         m if m == RpcMethod::YieldVramForGame.as_str() => {
+            let tainted = extract_json_bool(trimmed, "tainted").unwrap_or(false);
+            let secret_read = extract_json_bool(trimmed, "secret_read").unwrap_or(false);
+            let taints = taint_vector(tainted, secret_read);
+            let decision = gate.evaluate(
+                &IntentRequest {
+                    verb: IntentVerb::YieldVramForGame,
+                    target: "gpu-router".to_string(),
+                },
+                &taints,
+            );
+            if let Some(code) = gate_denial_error(decision) {
+                return format_response_json(
+                    RpcMethod::YieldVramForGame,
+                    false,
+                    &format!("{{\"error\":\"{code}\"}}"),
+                );
+            }
             #[cfg(unix)]
             {
                 let script = std::path::Path::new("/usr/bin/ai-os-gaming-yield");
@@ -891,6 +1396,13 @@ mod tests {
         assert!(yld.contains("\"ok\":true"));
         assert!(yld.contains("\"yielded\":true"));
 
+        let tainted = handle_rpc_line(
+            "{\"method\":\"org.aios.Engine.YieldVramForGame\",\"priority\":3,\"params\":{\"tainted\":true}}",
+            &gate,
+        );
+        assert!(tainted.contains("\"ok\":false"));
+        assert!(tainted.contains("\"error\":\"require_human_approval\""));
+
         let unk = handle_rpc_line("{\"method\":\"org.aios.Engine.Nope\"}", &gate);
         assert!(unk.contains("\"ok\":false"));
         assert!(unk.contains("unknown_method"));
@@ -1021,6 +1533,135 @@ mod tests {
         assert!(!is_scoped_path("/etc/shadow"));
         assert!(!is_scoped_path("/var/home/../../etc/shadow"));
         assert!(!is_scoped_path("/tmp/other/file.txt"));
+    }
+
+    #[test]
+    fn rpc_upgrade_bootc_requires_human_approval() {
+        let gate = IntentGate::default();
+        for req in [
+            "{\"method\":\"org.aios.Engine.UpgradeBootc\",\"priority\":2,\"params\":{}}",
+            "{\"method\":\"org.aios.Engine.UpgradeBootc\",\"priority\":2,\"params\":{\"tainted\":true}}",
+        ] {
+            let resp = handle_rpc_line(req, &gate);
+            assert!(resp.contains("\"ok\":false"));
+            assert!(resp.contains("\"error\":\"require_human_approval\""));
+        }
+    }
+
+    #[test]
+    fn rpc_inspect_container_validates_target_before_spawn() {
+        let gate = IntentGate::default();
+        for bad in ["-rf", "--all", "a;rm", "../x", ""] {
+            let req = format!(
+                "{{\"method\":\"org.aios.Engine.InspectContainer\",\"priority\":2,\"params\":{{\"container\":\"{}\"}}}}",
+                json_escape(bad)
+            );
+            let resp = handle_rpc_line(&req, &gate);
+            assert!(resp.contains("\"ok\":false"));
+            assert!(resp.contains("\"error\":\"invalid_container\""));
+        }
+        let checked = handle_rpc_line(
+            "{\"method\":\"org.aios.Engine.InspectContainer\",\"priority\":2,\"params\":{\"container\":\"abc123\"}}",
+            &gate,
+        );
+        assert!(checked.contains("\"method\":\"org.aios.Engine.InspectContainer\""));
+        assert!(checked.contains("\"container\":\"abc123\""));
+    }
+
+    #[test]
+    fn proc_telemetry_and_json_helpers_parse_live_formats() {
+        let meminfo = "MemTotal:       16384000 kB\nMemAvailable:    8192000 kB\n";
+        assert_eq!(parse_proc_meminfo_mb(meminfo), (Some(16_000), Some(8_000)));
+        assert_eq!(
+            parse_proc_loadavg("0.42 0.31 0.25 2/950 12345\n"),
+            Some((0.42, 0.31, 0.25))
+        );
+        assert_eq!(parse_proc_loadavg("bad"), None);
+        assert_eq!(parse_thermal_millideg_c("85000\n"), Some(85.0));
+        assert_eq!(parse_thermal_millideg_c("abc"), None);
+        assert_eq!(parse_thermal_millideg_c("-1000"), None);
+        assert_eq!(parse_ac_online("1\n"), Some(true));
+        assert_eq!(parse_ac_online("0\n"), Some(false));
+        assert_eq!(parse_ac_online("x"), None);
+
+        assert_eq!(
+            minify_json("{\n  \"name\": \"a: b c\",\n  \"ok\": true\n}\n"),
+            "{\"name\":\"a: b c\",\"ok\":true}"
+        );
+        assert!(is_valid_json_container("{\"a\":[1,2,{\"b\":\"x}\"}]}"));
+        assert!(is_json_array("[{\"id\":\"abc\"}]"));
+        assert!(!is_valid_json_container("{\"a\":"));
+        assert!(!is_valid_json_container("\"string\""));
+        assert!(!is_valid_json_container("{}{}"));
+        assert!(!is_json_array("{\"a\":1}"));
+    }
+
+    #[test]
+    fn rpc_scoped_write_rejects_oversized_content() {
+        let gate = IntentGate::default();
+        let content = "x".repeat(MAX_SCOPED_FILE_BYTES + 1);
+        let req = format!(
+            "{{\"method\":\"org.aios.Engine.ScopedWriteFile\",\"priority\":2,\"params\":{{\"path\":\"/tmp/aios-test/big.txt\",\"content\":\"{content}\"}}}}"
+        );
+        let resp = handle_rpc_line(&req, &gate);
+        assert!(resp.contains("\"ok\":false"));
+        assert!(resp.contains("content_too_large"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rpc_scoped_files_roundtrip_and_reject_symlink_escape() {
+        let gate = IntentGate::default();
+        let base = format!("/tmp/aios-test/aios-rpc-{}", std::process::id());
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let target = format!("{base}/notes.txt");
+
+        let write_req = format!(
+            "{{\"method\":\"org.aios.Engine.ScopedWriteFile\",\"priority\":2,\"params\":{{\"path\":\"{}\",\"content\":\"hello\\nworld\"}}}}",
+            json_escape(&target)
+        );
+        let write_resp = handle_rpc_line(&write_req, &gate);
+        assert!(write_resp.contains("\"ok\":true"), "{write_resp}");
+        assert!(write_resp.contains("\"bytes_written\":11"));
+
+        let read_req = format!(
+            "{{\"method\":\"org.aios.Engine.ScopedReadFile\",\"priority\":2,\"params\":{{\"path\":\"{}\"}}}}",
+            json_escape(&target)
+        );
+        let read_resp = handle_rpc_line(&read_req, &gate);
+        assert!(read_resp.contains("\"ok\":true"), "{read_resp}");
+        assert!(read_resp.contains("hello\\nworld"));
+
+        // Symlinked directory escaping the jail must be rejected before write.
+        let escape_link = format!("{base}/escape");
+        std::os::unix::fs::symlink("/etc", &escape_link).unwrap();
+        let escape_target = format!("{base}/escape/aios-should-not-exist");
+        let escape_req = format!(
+            "{{\"method\":\"org.aios.Engine.ScopedWriteFile\",\"priority\":2,\"params\":{{\"path\":\"{}\",\"content\":\"no\"}}}}",
+            json_escape(&escape_target)
+        );
+        let escape_resp = handle_rpc_line(&escape_req, &gate);
+        assert!(escape_resp.contains("\"ok\":false"), "{escape_resp}");
+        assert!(!std::path::Path::new("/etc/aios-should-not-exist").exists());
+
+        // Dangling symlink inside the jail must not be followed for write.
+        let dangling = format!("{base}/dangling");
+        std::os::unix::fs::symlink("/etc/aios-dangling-target", &dangling).unwrap();
+        let dangling_req = format!(
+            "{{\"method\":\"org.aios.Engine.ScopedWriteFile\",\"priority\":2,\"params\":{{\"path\":\"{}\",\"content\":\"no\"}}}}",
+            json_escape(&dangling)
+        );
+        let dangling_resp = handle_rpc_line(&dangling_req, &gate);
+        assert!(dangling_resp.contains("\"ok\":false"), "{dangling_resp}");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn run_fixed_argv_spawn_failure_is_reported() {
+        let err = run_fixed_argv("aios-nonexistent-binary-xyz", &[]).unwrap_err();
+        assert!(err.contains("failed to spawn"), "{err}");
     }
 
     #[test]

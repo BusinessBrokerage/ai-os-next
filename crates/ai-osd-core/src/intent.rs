@@ -228,16 +228,12 @@ impl IntentGate {
         if req.verb.always_requires_hitl() {
             return IntentDecision::RequireHumanApproval;
         }
-        let has_secret_read = context_taints
-            .iter()
-            .any(|t| *t == TrustLevel::TaintedSecretRead);
+        let has_secret_read = context_taints.contains(&TrustLevel::TaintedSecretRead);
         if has_secret_read && req.verb == IntentVerb::NetworkConnect {
             return IntentDecision::DenySecretExfiltration;
         }
         let is_tainted = has_secret_read
-            || context_taints
-                .iter()
-                .any(|t| *t == TrustLevel::TaintedExternal);
+            || context_taints.contains(&TrustLevel::TaintedExternal);
         if is_tainted && req.verb.is_mutating() {
             return IntentDecision::RequireHumanApproval;
         }

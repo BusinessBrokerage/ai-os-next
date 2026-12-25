@@ -1,10 +1,10 @@
-/// AI-OS v3.0 — Pure-std Discrete Simulated Bifurcation (dSB) QUBO scheduler.
-///
-/// Implements a symplectic Euler integrator for solving QUBO (Quadratic
-/// Unconstrained Binary Optimization) problems via discrete simulated
-/// bifurcation. No GPU, no external crates — pure `std` only.
-///
-/// Memory bounded by 13,500 MB RAM cap; no VRAM usage (CPU-only).
+//! AI-OS v3.0 — Pure-std Discrete Simulated Bifurcation (dSB) QUBO scheduler.
+//!
+//! Implements a symplectic Euler integrator for solving QUBO (Quadratic
+//! Unconstrained Binary Optimization) problems via discrete simulated
+//! bifurcation. No GPU, no external crates — pure `std` only.
+//!
+//! Memory bounded by 13,500 MB RAM cap; no VRAM usage (CPU-only).
 
 /// A QUBO problem: minimize x^T Q x over binary x in {0,1}^n.
 #[derive(Debug, Clone)]

@@ -1,9 +1,9 @@
-/// AI-OS v3.0 — Multi-CaMeL Blackboard subagent module (pure std, no unsafe).
-///
-/// Provides a dual-channel blackboard separating trusted plans from
-/// untrusted observations, a model key-value policy with checkpoint and
-/// recurrent-bypass modes, dynamic probed SMT sibling enumeration, monotonic
-/// OR taint propagation, child-result merging, and A2UI authorization.
+//! AI-OS v3.0 — Multi-CaMeL Blackboard subagent module (pure std, no unsafe).
+//!
+//! Provides a dual-channel blackboard separating trusted plans from
+//! untrusted observations, a model key-value policy with checkpoint and
+//! recurrent-bypass modes, dynamic probed SMT sibling enumeration, monotonic
+//! OR taint propagation, child-result merging, and A2UI authorization.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -84,7 +84,7 @@ pub fn authorize_child_a2ui(child_id: &str, child_taint: Taint, probed_smt_sibli
         Some(n) => n,
         None => return false,
     };
-    probed_smt_siblings.iter().any(|&s| s == child_num)
+    probed_smt_siblings.contains(&child_num)
 }
 
 /// Global taint counter for monotonic OR tracking across the module.

@@ -1,13 +1,13 @@
-# AI-OS v2.4 — Agent-Readable Index & Hard Invariants
+# AI-OS v3.0 — Agent-Readable Index & Hard Invariants
 # Keep this file concise. Coding agents should read this before proposing edits.
 
-PROJECT: AI-OS v2.4 (Production-Hardened AI-Native Operating System Engine)
+PROJECT: AI-OS v3.0 (Sovereign AI-OS Microkernel + Multi-Project Repo & Report Factory)
 PRIMARY_HARDWARE: Intel i7-11800H (8C/16T, AVX-512 VNNI) | NVIDIA RTX 3060 Laptop (6,144 MB GDDR6, sm_86, nvidia-open) | 16 GB DDR4-3200 | NVMe
 SECONDARY_TOPOLOGY: UNIFIED_MEM APUs (GPU cap <= 45% usable RAM after UMA carve-out)
 TIER_0_SAFE_FLOOR: RAM < 8,192 MB OR physical_cores < 4 -> autonomous AI daemons suspended
 
 HARD_INVARIANTS:
-- KERNEL: Stock ublue-os/bazzite-nvidia-open kernel ONLY in v2.4 production (sched_ext scx_lavd, MGLRU, Landlock, SELinux, composefs). DO NOT introduce cache_ext (v6.6.8 fork) or out-of-tree gpu_ext patches into production.
+- KERNEL: Stock ublue-os/bazzite-nvidia-open kernel ONLY in v3.0 production (sched_ext scx_lavd, MGLRU, Landlock, SELinux, composefs). DO NOT introduce cache_ext (v6.6.8 fork) or out-of-tree gpu_ext patches into production.
 - VRAM_CAP_INTERNAL_DISPLAY_MB: 5300 (6 GB dGPU)
 - VRAM_CAP_EXTERNAL_DISPLAY_MB: 4800 (6 GB dGPU when HDMI/DP scanout attached to dGPU)
 - RAM_CEILING_16GB_HOST_MB: 13500 (desktop + AI combined peak)
@@ -26,10 +26,14 @@ KEY_PATHS:
 - docs/adr/002-hardware-and-model-matrix.md
 - docs/adr/003-taint-security-and-sandbox.md
 - docs/research/source-packet-template.md
-- crates/ai-osd-core/src/{hardware,intent,memory,protocol}.rs
+- crates/ai-osd-core/src/{hardware,intent,memory,protocol,subagent,quantum_ising}.rs
+- crates/ai-osd-pilot/
+- knowledge/packs.manifest.json
+- workstation/opencode/opencode.json
+- workstation/ai-os-workstation-ctl.sh
 - benchmarks/{models.manifest.json,bench_matrix.py,test_bench_matrix.py}
 - os/{Containerfile,systemd/,udev/,scripts/}
-- hud/{hyprland-ai-os.conf,README.md}
+- hud/{hyprland-ai-os.conf,README.md,MorphogenicShell.qml}
 
 LINUX_PRODUCTION_CRATES_TO_ENABLE_IN_STAGE_1_PLUS:
 - tokio (async runtime), zbus (systemd/UPower/NetworkManager D-Bus), rusqlite + sqlite-vec + FTS5 (hybrid memory), landlock (inner sandbox), aya (minimal Stage 4 BPF LSM).

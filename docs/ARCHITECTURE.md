@@ -75,9 +75,9 @@ This document locks the architectural boundaries, data structures, and IPC/secur
 
 ## 3. Freeze Rules & Explicit Exclusions
 
-- **`tools/ai_forge/` is frozen (14 modules + `__init__.py`):** No new Python modules added. It strictly acts as replaceable porcelain over the declarative manifests above. Its two internal concerns (dev task runner: `queue.py`, `engine.py`, `escalation.py`, `ledger.py`; OS Builder Studio: `layers.py`, `research_radar.py`, `model_manager.py`, `build_runner.py`, `discovery.py`, `self_upgrade.py`, `webapp.py`) are not expanded further.
+- **`tools/ai_forge/` is frozen (26 modules + `__init__.py`):** No new Python modules added. It strictly acts as replaceable porcelain over the declarative manifests above. Its two internal concerns (dev task runner: `queue.py`, `engine.py`, `escalation.py`, `ledger.py`; OS Builder Studio: `layers.py`, `research_radar.py`, `model_manager.py`, `build_runner.py`, `discovery.py`, `self_upgrade.py`, `webapp.py`) are not expanded further.
 - **Offline Studio UI:** `tools/ai_forge/ui/*` must contain zero external URLs (enforced by tests).
-- **No out-of-tree kernel forks:** `cache_ext` and `gpu_ext` are excluded from v2.4 production. Use stock mainline `bazzite-nvidia-open` (`sched_ext` `scx_lavd`, `MGLRU`, `SELinux`, `Landlock`, `composefs`).
+- **No out-of-tree kernel forks:** `cache_ext` and `gpu_ext` are excluded from v3.0 production. Use stock mainline `bazzite-nvidia-open` (`sched_ext` `scx_lavd`, `MGLRU`, `SELinux`, `Landlock`, `composefs`).
 - **No standalone vector DB server:** Memory uses embedded SQLite (`FTS5` + `sqlite-vec`) inside `ai-osd` (Stage 1) — zero extra resident daemons on 16 GB RAM.
 - **Single resident GPU model:** Strictly 1 resident model on the 6 GB RTX 3060 at any time.
 - **No AWF/GameDevAI coupling:** Studio runs independently on port `8795` with `/api/studio-id`.

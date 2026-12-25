@@ -32,3 +32,4 @@ projects/*/dist/
 build/
 /run/
 *.log
+test_*.txt

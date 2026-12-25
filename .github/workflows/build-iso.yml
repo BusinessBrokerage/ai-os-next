@@ -22,7 +22,7 @@ jobs:
       packages: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Free GitHub runner disk space
         run: |
@@ -84,7 +84,7 @@ jobs:
           ls -lh "output/image/${XZ_NAME}" "output/image/${XZ_NAME}.sha256"
 
       - name: Upload USB image as GitHub Actions artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ai-os-${{ steps.vars.outputs.tag }}-usb-image
           path: |

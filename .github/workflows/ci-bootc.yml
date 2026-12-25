@@ -76,7 +76,9 @@ jobs:
     name: Detect OS-Tree Changes & Resolve Fast-Path Image
     runs-on: ubuntu-latest
     outputs:
+      build_mode: ${{ steps.detect.outputs.build_mode }}
       os_changed: ${{ steps.detect.outputs.os_changed }}
+      rust_changed: ${{ steps.detect.outputs.rust_changed }}
       image_ref: ${{ steps.detect.outputs.image_ref }}
     permissions:
       contents: read
@@ -96,18 +98,37 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          BUILD_MODE="skip"
           OS_CHANGED="false"
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]] || ! git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+          RUST_CHANGED="false"
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            BUILD_MODE="full_os"
             OS_CHANGED="true"
           else
-            CHANGED_FILES="$(git diff --name-only HEAD~1 HEAD)"
-            if printf '%s\n' "${CHANGED_FILES}" | grep -Eq '^(os-tree/|crates/|Cargo\.toml$|Cargo\.lock$|sdk/|Makefile$)'; then
+            CHANGED_FILES="$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)"
+
+            if printf '%s\n' "${CHANGED_FILES}" | grep -Eq '^(os/|Justfile|\.github/workflows/ci-bootc\.yml)'; then
               OS_CHANGED="true"
+              BUILD_MODE="full_os"
+            fi
+
+            if [[ "${BUILD_MODE}" != "full_os" ]]; then
+              if printf '%s\n' "${CHANGED_FILES}" | grep -Eq '^(crates/|Cargo\.toml$|Cargo\.lock$)'; then
+                RUST_CHANGED="true"
+                printf '%s\n' "${GH_TOKEN}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null 2>&1 || true
+                DIGEST="$(docker buildx imagetools inspect ghcr.io/businessbrokerage/ai-os-next:canary --format '{{json .Manifest.Digest}}' 2>/dev/null | tr -d '"[:space:]' || true)"
+                if [[ "${DIGEST}" == sha256:* ]]; then
+                  BUILD_MODE="rust_only"
+                else
+                  BUILD_MODE="full_os"
+                fi
+              fi
             fi
           fi
 
           IMAGE_REF=""
-          if [[ "${OS_CHANGED}" == "false" ]]; then
+          if [[ "${BUILD_MODE}" == "skip" ]]; then
             printf '%s\n' "${GH_TOKEN}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null 2>&1 || true
             DIGEST="$(docker buildx imagetools inspect ghcr.io/businessbrokerage/ai-os-next:canary --format '{{json .Manifest.Digest}}' 2>/dev/null | tr -d '"[:space:]' || true)"
             if [[ "${DIGEST}" == sha256:* ]]; then
@@ -117,14 +138,16 @@ jobs:
             fi
           fi
 
+          echo "build_mode=${BUILD_MODE}" >> "$GITHUB_OUTPUT"
           echo "os_changed=${OS_CHANGED}" >> "$GITHUB_OUTPUT"
+          echo "rust_changed=${RUST_CHANGED}" >> "$GITHUB_OUTPUT"
           echo "image_ref=${IMAGE_REF}" >> "$GITHUB_OUTPUT"
-          echo "os_changed=${OS_CHANGED} image_ref=${IMAGE_REF}"
+          echo "build_mode=${BUILD_MODE} os_changed=${OS_CHANGED} rust_changed=${RUST_CHANGED} image_ref=${IMAGE_REF}"
 
   build-bootc:
     name: Build & Sign Immutable bootc OCI Image
     needs: [test-engine, detect-changes]
-    if: needs.detect-changes.outputs.os_changed == 'true'
+    if: needs.detect-changes.outputs.build_mode == 'full_os'
     runs-on: ubuntu-latest
     outputs:
       image_ref: ${{ steps.tags.outputs.image }}@${{ steps.build.outputs.digest }}
@@ -183,13 +206,103 @@ jobs:
         run: |
           cosign sign --yes "${{ steps.tags.outputs.image }}@${{ steps.build.outputs.digest }}"
 
+  build-rust-bins:
+    name: Build Rust Binaries (Fast Path)
+    needs: [test-engine, detect-changes]
+    if: needs.detect-changes.outputs.build_mode == 'rust_only'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Build release binaries
+        run: |
+          cargo build --release --locked -p ai-osd -p ai-ctl -p ai-hw-probe
+          strip target/release/ai-osd target/release/ai-ctl target/release/ai-hw-probe
+
+      - name: Stage release binaries
+        run: |
+          mkdir -p dist
+          cp target/release/ai-osd target/release/ai-ctl target/release/ai-hw-probe dist/
+
+      - name: Upload stripped Rust binaries
+        uses: actions/upload-artifact@v5
+        with:
+          name: ai-os-rust-bins
+          path: dist/
+          retention-days: 7
+
+  overlay-bootc:
+    name: Overlay Rust Binaries onto bootc Image (Fast Path)
+    needs: [detect-changes, test-engine, build-rust-bins]
+    if: needs.detect-changes.outputs.build_mode == 'rust_only'
+    runs-on: ubuntu-latest
+    outputs:
+      image_ref: ${{ steps.digest.outputs.digest }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Download Rust binaries artifact
+        uses: actions/download-artifact@v5
+        with:
+          name: ai-os-rust-bins
+          path: ./dist
+
+      - name: Stage binaries at overlay context root
+        run: |
+          cp dist/ai-osd ./ai-osd
+          cp dist/ai-ctl ./ai-ctl
+          cp dist/ai-hw-probe ./ai-hw-probe
+          chmod +x ai-osd ai-ctl ai-hw-probe
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull existing canary image
+        run: |
+          sudo docker pull ghcr.io/businessbrokerage/ai-os-next:canary
+
+      - name: Build and push overlay image
+        run: |
+          sudo docker build -t ghcr.io/businessbrokerage/ai-os-next:canary -f Containerfile.overlay .
+          sudo docker push ghcr.io/businessbrokerage/ai-os-next:canary
+
+      - name: Get overlay image digest
+        id: digest
+        run: |
+          DIGEST="$(sudo docker inspect --format='{{index .RepoDigests 0}}' ghcr.io/businessbrokerage/ai-os-next:canary)"
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Sign pushed image digest (keyless OIDC)
+        run: |
+          cosign sign --yes "${{ steps.digest.outputs.digest }}"
+
   smoke-test-container:
     name: Live Pre-Boot Linux Container Smoke Test
-    needs: [detect-changes, build-bootc]
-    if: always() && !cancelled() && needs.detect-changes.result == 'success' && (needs.build-bootc.result == 'success' || (needs.build-bootc.result == 'skipped' && needs.detect-changes.outputs.image_ref != ''))
+    needs: [detect-changes, build-bootc, overlay-bootc]
+    if: always() && !cancelled() && needs.detect-changes.result == 'success' && needs.detect-changes.outputs.build_mode != 'skip'
     runs-on: ubuntu-latest
     env:
-      IMAGE_REF: ${{ needs.build-bootc.outputs.image_ref || needs.detect-changes.outputs.image_ref }}
+      IMAGE_REF: ${{ needs.build-bootc.outputs.image_ref || needs.overlay-bootc.outputs.image_ref || needs.detect-changes.outputs.image_ref }}
     permissions:
       contents: read
       packages: read
@@ -311,11 +424,11 @@ jobs:
 
   build-and-verify-iso:
     name: Build & Headless-Boot Verify Installer ISO
-    needs: [detect-changes, build-bootc]
-    if: always() && !cancelled() && needs.detect-changes.result == 'success' && (needs.build-bootc.result == 'success' || (needs.build-bootc.result == 'skipped' && needs.detect-changes.outputs.image_ref != ''))
+    needs: [detect-changes, build-bootc, overlay-bootc]
+    if: always() && !cancelled() && needs.detect-changes.result == 'success' && needs.detect-changes.outputs.build_mode != 'skip'
     runs-on: ubuntu-latest
     env:
-      IMAGE_REF: ${{ needs.build-bootc.outputs.image_ref || needs.detect-changes.outputs.image_ref }}
+      IMAGE_REF: ${{ needs.build-bootc.outputs.image_ref || needs.overlay-bootc.outputs.image_ref || needs.detect-changes.outputs.image_ref }}
     permissions:
       contents: read
       packages: read
@@ -409,11 +522,20 @@ jobs:
             KVM_ARGS=(-enable-kvm -cpu host)
           fi
 
-          OVMF_PATH="/usr/share/OVMF/OVMF_CODE_4M.fd"
-          if [[ ! -f "${OVMF_PATH}" && -f /usr/share/ovmf/OVMF.fd ]]; then
-            OVMF_PATH="/usr/share/ovmf/OVMF.fd"
-          fi
-          test -f "${OVMF_PATH}"
+          OVMF_PATH=""
+          for candidate in \
+            /usr/share/OVMF/OVMF_CODE_4M.ms.fd \
+            /usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
+            /usr/share/OVMF/OVMF_CODE.fd \
+            /usr/share/OVMF/OVMF_CODE.ms.fd \
+            /usr/share/qemu/OVMF.fd; do
+            if [ -f "$candidate" ]; then
+              OVMF_PATH="$candidate"
+              break
+            fi
+          done
+          test -n "${OVMF_PATH}"
+          echo "Using OVMF firmware: ${OVMF_PATH}"
 
           set +e
           sudo timeout 180s qemu-system-x86_64 \

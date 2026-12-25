@@ -310,10 +310,14 @@ jobs:
           [customizations.kernel]
           append = "console=tty0 console=ttyS0,115200"
           EOF
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
+          BIB_RC=0
           sudo podman run \
             --rm \
             --cap-add=ALL \
             --device=/dev/fuse \
+            --pid=host \
             --privileged \
             --pull=newer \
             --security-opt apparmor=unconfined \
@@ -324,7 +328,11 @@ jobs:
             quay.io/centos-bootc/bootc-image-builder:latest \
             --config /config.toml \
             --type iso \
-            --local "${IMAGE_REF}"
+            --local "${IMAGE_REF}" || BIB_RC=$?
+          if [[ "${BIB_RC}" -ne 0 ]]; then
+            sudo dmesg | tail -n 25 || true
+            exit "${BIB_RC}"
+          fi
           test -s output/bootiso/install.iso
           ls -lh output/bootiso/install.iso
 

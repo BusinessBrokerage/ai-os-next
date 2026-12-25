@@ -56,10 +56,12 @@ jobs:
       - name: Build direct-boot USB disk image with bootc-image-builder
         run: |
           mkdir -p output
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo podman run \
             --rm \
             --cap-add=ALL \
             --device=/dev/fuse \
+            --pid=host \
             --privileged \
             --pull=newer \
             --security-opt apparmor=unconfined \

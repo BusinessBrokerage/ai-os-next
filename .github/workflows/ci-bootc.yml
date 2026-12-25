@@ -72,10 +72,59 @@ jobs:
       - name: Run Stage 0 benchmark dry-run
         run: python3 benchmarks/bench_matrix.py --dry-run
 
+  detect-changes:
+    name: Detect OS-Tree Changes & Resolve Fast-Path Image
+    runs-on: ubuntu-latest
+    outputs:
+      os_changed: ${{ steps.detect.outputs.os_changed }}
+      image_ref: ${{ steps.detect.outputs.image_ref }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Detect OS input changes and resolve image
+        id: detect
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          OS_CHANGED="false"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]] || ! git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            OS_CHANGED="true"
+          else
+            CHANGED_FILES="$(git diff --name-only HEAD~1 HEAD)"
+            if printf '%s\n' "${CHANGED_FILES}" | grep -Eq '^(os-tree/|crates/|Cargo\.toml$|Cargo\.lock$|sdk/|Makefile$)'; then
+              OS_CHANGED="true"
+            fi
+          fi
+
+          IMAGE_REF=""
+          if [[ "${OS_CHANGED}" == "false" ]]; then
+            printf '%s\n' "${GH_TOKEN}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null 2>&1 || true
+            DIGEST="$(docker buildx imagetools inspect ghcr.io/businessbrokerage/ai-os-next:canary --format '{{json .Manifest.Digest}}' 2>/dev/null | tr -d '"[:space:]' || true)"
+            if [[ "${DIGEST}" == sha256:* ]]; then
+              IMAGE_REF="ghcr.io/businessbrokerage/ai-os-next@${DIGEST}"
+            else
+              IMAGE_REF="ghcr.io/businessbrokerage/ai-os-next:canary"
+            fi
+          fi
+
+          echo "os_changed=${OS_CHANGED}" >> "$GITHUB_OUTPUT"
+          echo "image_ref=${IMAGE_REF}" >> "$GITHUB_OUTPUT"
+          echo "os_changed=${OS_CHANGED} image_ref=${IMAGE_REF}"
+
   build-bootc:
     name: Build & Sign Immutable bootc OCI Image
-    needs: test-engine
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
+    needs: [test-engine, detect-changes]
+    if: needs.detect-changes.outputs.os_changed == 'true'
     runs-on: ubuntu-latest
     outputs:
       image_ref: ${{ steps.tags.outputs.image }}@${{ steps.build.outputs.digest }}
@@ -134,10 +183,13 @@ jobs:
         run: |
           cosign sign --yes "${{ steps.tags.outputs.image }}@${{ steps.build.outputs.digest }}"
 
-  smoke-test-linux:
+  smoke-test-container:
     name: Live Pre-Boot Linux Container Smoke Test
-    needs: build-bootc
+    needs: [detect-changes, build-bootc]
+    if: always() && !cancelled() && (needs.build-bootc.result == 'success' || needs.build-bootc.result == 'skipped')
     runs-on: ubuntu-latest
+    env:
+      IMAGE_REF: ${{ needs.build-bootc.outputs.image_ref || needs.detect-changes.outputs.image_ref }}
     permissions:
       contents: read
       packages: read
@@ -162,7 +214,7 @@ jobs:
           docker run --rm \
             --entrypoint /bin/bash \
             -v "${{ github.workspace }}/sdk/python/libaios.py:/tmp/libaios.py:ro" \
-            "${{ needs.build-bootc.outputs.image_ref }}" \
+            "${IMAGE_REF}" \
             -ceu '
               set -euo pipefail
               echo "=== 1. Release Binaries ==="
@@ -259,9 +311,11 @@ jobs:
 
   build-and-verify-iso:
     name: Build & Headless-Boot Verify Installer ISO
-    needs: [build-bootc]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: [detect-changes, build-bootc]
+    if: always() && !cancelled() && (needs.build-bootc.result == 'success' || needs.build-bootc.result == 'skipped')
     runs-on: ubuntu-latest
+    env:
+      IMAGE_REF: ${{ needs.build-bootc.outputs.image_ref || needs.detect-changes.outputs.image_ref }}
     permissions:
       contents: read
       packages: read
@@ -287,7 +341,7 @@ jobs:
 
       - name: Pull built bootc image into root Podman storage
         run: |
-          IMAGE_REF="${{ needs.build-bootc.outputs.image_ref }}"
+          IMAGE_REF="${{ env.IMAGE_REF }}"
           if [[ -n "${IMAGE_REF}" ]] && sudo podman pull "${IMAGE_REF}"; then
             echo "Using pulled image: ${IMAGE_REF}"
           else
@@ -295,7 +349,7 @@ jobs:
             sudo podman build -f os/Containerfile -t localhost/ai-os:candidate .
             IMAGE_REF="localhost/ai-os:candidate"
           fi
-          echo "IMAGE_REF=${IMAGE_REF}" >> "$GITHUB_ENV"
+          echo "BOOTC_IMAGE_REF=${IMAGE_REF}" >> "$GITHUB_ENV"
           sudo podman image exists "${IMAGE_REF}"
           sudo podman inspect --format '{{.Id}}' "${IMAGE_REF}" | tee image-digest.txt
 
@@ -304,7 +358,8 @@ jobs:
           set -euo pipefail
           sudo modprobe fuse || true
           mkdir -p output
-          printf 'FROM %s\nRUN sed -i -e "s/^ID=.*/ID=fedora/" -e "s/^VERSION_ID=.*/VERSION_ID=44/" /usr/lib/os-release\n' "${IMAGE_REF}" | sudo podman build -t localhost/aios-iso-src:ci -f - .
+          BASE_IMAGE_REF="${BOOTC_IMAGE_REF:-$IMAGE_REF}"
+          printf 'FROM %s\nRUN sed -i -e "s/^ID=.*/ID=fedora/" -e "s/^VERSION_ID=.*/VERSION_ID=44/" /usr/lib/os-release\n' "${BASE_IMAGE_REF}" | sudo podman build -t localhost/aios-iso-src:ci -f - .
           IMAGE_REF="localhost/aios-iso-src:ci"
           cat > bib-config.toml <<'EOF'
           [customizations.kernel]
@@ -313,14 +368,11 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
           BIB_RC=0
-          sudo podman run \
+          sudo docker run \
             --rm \
-            --cap-add=ALL \
-            --device=/dev/fuse \
-            --pid=host \
             --privileged \
-            --pull=newer \
             --security-opt apparmor=unconfined \
+            --security-opt seccomp=unconfined \
             --security-opt label=disable \
             -v "${PWD}/output:/output" \
             -v "${PWD}/bib-config.toml:/config.toml:ro" \

@@ -57,14 +57,11 @@ jobs:
         run: |
           mkdir -p output
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          sudo podman run \
+          sudo docker run \
             --rm \
-            --cap-add=ALL \
-            --device=/dev/fuse \
-            --pid=host \
             --privileged \
-            --pull=newer \
             --security-opt apparmor=unconfined \
+            --security-opt seccomp=unconfined \
             --security-opt label=disable \
             -v "${PWD}/output:/output" \
             -v /var/lib/containers/storage:/var/lib/containers/storage \

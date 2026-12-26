@@ -25,6 +25,9 @@ use ai_osd_core::quantum_ising::{Qubo, solve_qubo_bifurcation};
 use ai_osd_core::subagent::BlackboardState;
 use std::sync::{Arc, RwLock};
 
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
+
 /// Maximum stdout/stderr bytes captured from a fixed-argv OS helper command.
 const COMMAND_OUTPUT_CAP_BYTES: usize = 64 * 1024;
 /// Hard timeout for fixed-argv OS helper commands.
@@ -1406,7 +1409,6 @@ fn serve_stdio() -> std::io::Result<()> {
 #[cfg(unix)]
 fn handle_hud_watch(stream: &mut UnixStream, gate: &IntentGate) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::net::UnixStream;
 
     // Send initial cached state immediately.
     let state = recompute_hud_state_if_changed();

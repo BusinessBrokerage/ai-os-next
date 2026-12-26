@@ -1406,6 +1406,7 @@ fn serve_stdio() -> std::io::Result<()> {
 #[cfg(unix)]
 fn handle_hud_watch(stream: &mut UnixStream, gate: &IntentGate) -> std::io::Result<()> {
     use std::io::Write;
+    use std::os::unix::net::UnixStream;
 
     // Send initial cached state immediately.
     let state = recompute_hud_state_if_changed();

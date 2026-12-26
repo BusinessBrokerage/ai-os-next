@@ -123,7 +123,7 @@ fn format_presets(profile: &HardwareProfile) -> String {
     )
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = args.first().map(String::as_str).unwrap_or("status");
 
@@ -359,7 +359,7 @@ fn main() {
                                     }
                                 }
                             }
-                            return;
+                            return Ok(());
                         }
                         Err(_) => {}
                     }
@@ -380,6 +380,8 @@ fn main() {
             std::process::exit(2);
         }
     }
+
+    Ok(())
 }
 
 /// Escapes a string for safe embedding inside a JSON string literal.

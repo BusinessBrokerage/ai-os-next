@@ -318,8 +318,18 @@ fn main() {
                 }
             }
         }
+        "hud-state" => {
+            let payload = call_daemon(RpcMethod::HudState.as_str(), "{}");
+            match payload {
+                Ok(p) => println!("{}", p),
+                Err(e) => {
+                    eprintln!("daemon error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         other => {
-            eprintln!("unknown command: {other}\ncommands: status | probe [--external-monitor] [--battery] | preset [--external-monitor] [--battery] | psi [--sample <text>] | thermal [--cpu <c>] [--gpu <c>] [--battery] | plan-inference [--difficulty reflex|standard|architectural|long] [--context <hint>] [--external-monitor] [--battery] | eval <verb> <target> [--tainted] | system-status | upgrade-bootc [--tainted] | control-service <verb> <unit> [--tainted] | list-containers | inspect-container <name-or-id> | scoped-read <path> | scoped-write <path> <content>");
+            eprintln!("unknown command: {other}\ncommands: status | probe [--external-monitor] [--battery] | preset [--external-monitor] [--battery] | psi [--sample <text>] | thermal [--cpu <c>] [--gpu <c>] [--battery] | plan-inference [--difficulty reflex|standard|architectural|long] [--context <hint>] [--external-monitor] [--battery] | eval <verb> <target> [--tainted] | system-status | upgrade-bootc [--tainted] | control-service <verb> <unit> [--tainted] | list-containers | inspect-container <name-or-id> | scoped-read <path> | scoped-write <path> <content> | hud-state");
             std::process::exit(2);
         }
     }

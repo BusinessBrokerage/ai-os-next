@@ -38,8 +38,10 @@ RUN (git clone --depth 1 --branch "${LLAMA_CPP_REF}" https://github.com/ggml-org
 FROM ghcr.io/ublue-os/bazzite-nvidia-open:stable
 
 # Install Wayland HUD, scheduler, and utility packages
-# (hyprland is optional via COPR; stock bazzite-nvidia-open ships KDE Plasma Wayland + wl-clipboard + scx-scheds)
-RUN dnf5 install -y --skip-unavailable \
+# Enable errornointernet/quickshell COPR for Quickshell Wayland shell.
+RUN curl -fsSL "https://copr.fedorainfracloud.org/errornointernet/quickshell/fedora-$(rpm -E %fedora)/repo/errornointernet-quickshell-fedora-$(rpm -E %fedora).repo" -o /etc/yum.repos.d/errornointernet-quickshell.repo && \
+    dnf5 install -y greenboot && \
+    dnf5 install -y --skip-unavailable \
       grim \
       slurp \
       wl-clipboard \
@@ -47,8 +49,9 @@ RUN dnf5 install -y --skip-unavailable \
       gamemode \
       python3 \
       jq \
-      curl && \
-    dnf5 install -y greenboot qt6-qtshadertools && \
+      curl \
+      quickshell \
+      qt6-qtshadertools && \
     dnf5 clean all && \
     rm -rf /var/cache/libdnf5 /tmp/*
 
@@ -91,6 +94,7 @@ COPY hud/ai-os-ghostpill.py /usr/bin/ai-os-ghostpill
 COPY hud/ai-os-ghostpill-action.sh /usr/bin/ai-os-ghostpill-action
 COPY hud/MorphogenicShell.qml /usr/share/ai-os/hud/MorphogenicShell.qml
 COPY hud/shaders/morphogenic_membrane.frag /usr/share/ai-os/hud/shaders/morphogenic_membrane.frag
+RUN qsb-qt6 --glsl "330,300 es" -o /usr/share/ai-os/hud/shaders/morphogenic_membrane.frag.qsb /usr/share/ai-os/hud/shaders/morphogenic_membrane.frag
 COPY benchmarks/models.manifest.json /usr/share/ai-os/models.manifest.json
 COPY os/presets/cpu-cocktails.json /usr/share/ai-os/cpu-cocktails.json
 COPY os/lora/adapters.manifest.json /usr/share/ai-os/lora-adapters.manifest.json
@@ -98,7 +102,9 @@ COPY hud/hyprland-ai-os.conf /etc/skel/.config/hypr/ai-os.conf
 COPY os/pipewire/ai-os-voice-duck.conf /etc/skel/.config/pipewire/pipewire.conf.d/90-ai-os-voice-duck.conf
 COPY os/scripts/ai-os-bake-shader.sh /usr/bin/ai-os-bake-shader
 RUN bash /usr/bin/ai-os-bake-shader /usr/share/ai-os/hud/shaders/morphogenic_membrane.frag /usr/share/ai-os/hud/shaders/morphogenic_membrane.frag.qsb
-RUN chmod 0755 /usr/bin/ai-os-gaming-yield /usr/bin/ai-os-fetch-models /usr/bin/ai-os-checkpoint /usr/bin/ai-os-thermal-guard /usr/bin/ai-os-boot-verify /usr/bin/ai-os-status /usr/bin/ai-os-ebpf-check /usr/bin/ai-os-taint-badge /usr/bin/ai-os-ghostpill /usr/bin/ai-os-ghostpill-action /usr/bin/ai-os-lora-swap /usr/bin/ai-os-kv-slot /usr/bin/ai-os-voice-ctl /usr/bin/ai-os-zram-check /usr/bin/ai-os-gpu-yield-test /usr/bin/ai-os-first-boot-check
+RUN chmod 0755 /usr/bin/ai-os-gaming-yield /usr/bin/ai-os-fetch-models /usr/bin/ai-os-checkpoint /usr/bin/ai-os-thermal-guard /usr/bin/ai-os-boot-verify /usr/bin/ai-os-status /usr/bin/ai-os-ebpf-check /usr/bin/ai-os-taint-badge /usr/bin/ai-os-ghostpill /usr/bin/ai-os-ghostpill-action /usr/bin/ai-os-lora-swap /usr/bin/ai-os-kv-slot /usr/bin/ai-os-voice-ctl /usr/bin/ai-os-zram-check /usr/bin/ai-os-gpu-yield-test /usr/bin/ai-os-first-boot-check && \
+    mkdir -p /etc/xdg/autostart && \
+    printf "[Desktop Entry]\nType=Application\nExec=quickshell -p /usr/share/ai-os/hud/MorphogenicShell.qml\nHidden=false\nNoDisplay=false\nX-GNOME-Autostart-enabled=true\nName=AI-OS Morphogenic HUD\nComment=AI-OS Wayland HUD overlay\n" > /etc/xdg/autostart/ai-os-hud.desktop
 
 # Mutable state directories on bootc (NEVER /opt/ai-os/)
 RUN printf "d /var/lib/ai-os 0755 root root -\nd /var/lib/ai-os/models 0755 root root -\nh /var/lib/ai-os/models - - - - +C\nd /var/lib/ai-os/loras 0755 root root -\nd /var/lib/ai-os/skills 0755 root root -\nd /var/lib/ai-os/skills/candidates 0750 root root -\nd /var/lib/ai-os/memory 0700 root root -\nd /var/lib/ai-os/kv-cache 0755 root root -\nd /var/lib/ai-os/snapshots 0750 root root -\n" \

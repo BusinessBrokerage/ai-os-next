@@ -18,6 +18,7 @@ pub enum RpcMethod {
     ScopedWriteFile,
     UpgradeBootc,
     InspectContainer,
+    HudState,
 }
 
 impl RpcMethod {
@@ -35,6 +36,7 @@ impl RpcMethod {
             Self::ScopedWriteFile => "org.aios.Engine.ScopedWriteFile",
             Self::UpgradeBootc => "org.aios.Engine.UpgradeBootc",
             Self::InspectContainer => "org.aios.Engine.InspectContainer",
+            Self::HudState => "org.aios.Engine.HudState",
         }
     }
 }
@@ -181,6 +183,10 @@ mod tests {
         assert_eq!(
             RpcMethod::UpgradeBootc.as_str(),
             "org.aios.Engine.UpgradeBootc"
+        );
+        assert_eq!(
+            RpcMethod::HudState.as_str(),
+            "org.aios.Engine.HudState"
         );
     }
 

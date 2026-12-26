@@ -44,3 +44,6 @@ studio/node_modules/
 studio/.data/
 studio/.env
 studio/.studio-bridge-state.json
+
+# Compiled QML shaders (build-time artifacts)
+*.qsb

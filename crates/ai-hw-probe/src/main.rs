@@ -216,7 +216,7 @@ fn detect_ac_power() -> Result<bool, String> {
         return Ok(true);
     }
     // A power supply exists — its `online` file must be readable and valid.
-    for entry in &ac_entries {
+    if let Some(entry) = ac_entries.first() {
         let online_path = entry.path().join("online");
         match fs::read_to_string(&online_path) {
             Ok(content) => {

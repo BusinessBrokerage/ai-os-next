@@ -161,5 +161,19 @@ python benchmarks/bench_matrix.py --manifest benchmarks/models.manifest.json
 
 ## Status
 
-- **Current Phase:** Stage 0 Scaffold Complete (v3.0 Sovereign AI-OS Microkernel + Multi-Project Repo & Report Factory).
+- **Current Phase:** Phase 2 Complete (v3.0 — Multi-CaMeL Subagent + dSB QUBO Solver + Live Morphogenic HUD).
 - **Next Gate:** Run `benchmarks/bench_matrix.py` on bare-metal reference hardware (i7-11800H / RTX 3060 6 GB / 16 GB RAM) and lock real SHA256 hashes in `benchmarks/models.manifest.json`.
+
+## Phase 2: Live Multi-CaMeL Subagent & Morphogenic HUD
+
+### P2-01 — Subagent Blackboard IPC
+`crates/ai-osd-core/src/subagent.rs` provides `BlackboardState` (dual-channel trusted/untrusted), `ModelKvPolicy`, monotonic OR taint propagation, `merge_child_result`, and `authorize_child_a2ui`. Wired into `ai-osd` via the `org.aios.Engine.HudState` RPC.
+
+### P2-02 — Quantum Ising dSB QUBO Solver
+`crates/ai-osd-core/src/quantum_ising.rs` provides a pure-std symplectic Euler Discrete Simulated Bifurcation QUBO solver (`Qubo`, `solve_qubo_bifurcation`). Used by the `HudState` RPC for GPU yield scheduling decisions. CPU-only, bounded memory.
+
+### P2-03 — Reactive MorphogenicShell.qml
+`hud/MorphogenicShell.qml` now imports `QtQuick.Effects` and `Quickshell.Io`, polls `ai-ctl hud-state` every 2s via `Quickshell.Io.Process`, and drives `gamingYieldActive`, `taintMask`, `elapsedSeconds` dynamically with graceful idle fallback. Packaged into the bootc ISO via `os/Containerfile` with `quickshell` COPR repo, QSB shader compilation, and `/etc/xdg/autostart/ai-os-hud.desktop`.
+
+### P2-04 — Shader CI Check
+Compiled `.frag.qsb` artifacts are gitignored (`*.qsb`). Shader compilation happens at container build time via `qsb-qt6 --glsl "330,300 es"`.

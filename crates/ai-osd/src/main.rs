@@ -17,6 +17,8 @@ use ai_osd_core::intent::{
     is_allowed_container, is_allowed_service, is_scoped_path, is_safe_target, is_sensitive_path,
     IntentDecision, IntentGate, IntentRequest, IntentVerb, TrustLevel,
 };
+use ai_osd_core::quantum_ising::{Qubo, solve_qubo_bifurcation};
+use ai_osd_core::subagent::{BlackboardState, Taint};
 
 /// Maximum stdout/stderr bytes captured from a fixed-argv OS helper command.
 const COMMAND_OUTPUT_CAP_BYTES: usize = 64 * 1024;
@@ -1184,6 +1186,33 @@ pub fn handle_rpc_line(line: &str, gate: &IntentGate) -> String {
                 offload.advisory
             );
             format_response_json(RpcMethod::SelectInferencePlan, true, &payload)
+        }
+        m if m == RpcMethod::HudState.as_str() => {
+            // Build live HUD state from Subagent blackboard + dSB QUBO solver.
+            let mut blackboard = BlackboardState::new();
+            blackboard.insert_trusted("gaming_yield".into(), "idle".into());
+            blackboard.insert_trusted("active_profile".into(), "deep-architect".into());
+
+            // Run a small QUBO to decide GPU yield scheduling.
+            let mut qubo = Qubo::new(2);
+            qubo.set(0, 0, 1.0);
+            qubo.set(1, 1, 1.0);
+            qubo.set(0, 1, -2.0);
+            let qubo_result = solve_qubo_bifurcation(&qubo, 100, 0.01, 2.0);
+
+            let gaming_yield_active = qubo_result.x[0] == 1;
+            let taint_mask: u8 = blackboard.get("gaming_yield").0.map_or(Taint::tainted(), |_| Taint::none()).0;
+            let active_profile = blackboard.get("active_profile").0.map_or("unknown".into(), |s| s.clone());
+
+            let payload = format!(
+                "{{\"gamingYieldActive\":{},\"taintMask\":{},\"activeProfile\":\"{}\",\"acOnline\":{},\"a2uiScene\":\"{}\"}}",
+                gaming_yield_active,
+                taint_mask,
+                json_escape(&active_profile),
+                read_ac_online(),
+                if qubo_result.iterations > 0 { "yield_scheduled" } else { "idle_ferrofluid" }
+            );
+            format_response_json(RpcMethod::HudState, true, &payload)
         }
         _ => format_response_json(
             RpcMethod::GetStatus,

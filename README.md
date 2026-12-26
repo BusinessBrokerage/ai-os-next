@@ -161,29 +161,31 @@ python benchmarks/bench_matrix.py --manifest benchmarks/models.manifest.json
 
 ## Status
 
-- **Current Phase:** Phase 2 Complete + Phase 3 In Progress (v3.0 — Extended HudState Schema, Cached Solver State, Hardened Morphogenic HUD IPC).
+- **Current Phase:** Phase 3 Complete (v3.0 — Event-Driven HudState Streaming, Comprehensive Input Hashing, Hardened Morphogenic HUD IPC).
 - **Next Gate:** Run `benchmarks/bench_matrix.py` on bare-metal reference hardware (i7-11800H / RTX 3060 6 GB / 16 GB RAM) and lock real SHA256 hashes in `benchmarks/models.manifest.json`.
 
-## Phase 3: Extended HudState Schema & Hardened HUD IPC
+## Phase 3: Extended HudState Schema, Cached Solver State & Event-Driven HUD IPC
 
 ### HudState Schema Extension (`org.aios.Engine.HudState`)
 The `HudState` response now includes `schemaVersion` (u32, set to 1), `seq` (monotonic u64 counter), `timestampMs` (Unix epoch ms), `taintDetails` (Vec of `{bit, source, reason}`), and `quboMetrics` (`{energy, iterations, solveTimeUs, converged}`). The `a2uiScene` field is now a nested object with `sceneType`, `transitionMs`, and `sceneData` for smooth shader transitions.
 
 ### Cached Solver State (`ai-osd`)
-The `BlackboardState` + QUBO dSB solver results are cached behind an `Arc<RwLock<HudStateSnapshot>>`. Recomputation only occurs when input hashes change (AC power state, active profile), not on every RPC read. Solver metrics (`energy`, `iterations`, `solveTimeUs`, `converged`) are recorded in `quboMetrics`, and `seq` increments on each recomputation.
+The `BlackboardState` + QUBO dSB solver results are cached behind an `Arc<RwLock<HudStateSnapshot>>`. `compute_inputs_hash()` hashes AC power state, BlackboardState contents, active profile, and taint mask to detect changes. Recomputation only occurs when inputs change or on explicit `invalidate_hud_cache()` calls, not on every RPC read. Solver metrics (`energy`, `iterations`, `solveTimeUs`, `converged`) are recorded in `quboMetrics`, and `seq` increments on each recomputation.
 
 ### `HudWatch` RPC (`org.aios.Engine.HudWatch`)
-New streaming RPC that serves the cached `HudState` snapshot as NDJSON with periodic heartbeat for real-time HUD updates.
+Event-driven streaming RPC that emits the initial `HudState` snapshot immediately, then holds the Unix socket open and sends new NDJSON lines whenever `seq` advances, plus a heartbeat every 10 seconds so idle connections stay alive.
 
 ### `ai-ctl hud-state` / `ai-ctl hud-watch`
 - `hud-state`: single-shot JSON output of the extended `HudStateResponse`.
-- `hud-watch`: NDJSON streaming output of `HudState` snapshots.
+- `hud-watch`: NDJSON streaming output of `HudState` snapshots (keeps socket open, flushes stdout after each newline).
 
 ### Hardened `MorphogenicShell.qml`
+- **Primary feed**: `ai-ctl hud-watch` via `Quickshell.Io.Process` + `SplitParser` (`splitMarker: "\n"`) for event-driven sub-100ms latency updates.
+- **Fallback**: `ai-ctl hud-state` timer with exponential backoff (`2000ms → 5000ms → 15000ms`) on stream disconnect, resetting to `2000ms` on success.
 - **No overlapping processes**: `Quickshell.Io.Process` is guarded by `process.running` check before each spawn.
 - **Sequence & schema validation**: `schemaVersion !== 1` triggers a warning; `seq <= lastSeq` payloads are ignored as stale.
 - **Smooth transitions**: `a2uiScene.transitionMs`, `quboMetrics`, and `taintDetails` are bound to QML properties with safe defaults for shader animation.
-- **Graceful fallback & exponential backoff**: On `ai-ctl` failure, falls back to idle state with retry interval backing off `2000ms → 5000ms → 15000ms`, resetting to `2000ms` on success.
+- **Graceful fallback**: On `ai-ctl` failure, falls back to idle state.
 
 ## Phase 2: Live Multi-CaMeL Subagent & Morphogenic HUD
 

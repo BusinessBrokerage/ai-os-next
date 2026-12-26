@@ -8,7 +8,7 @@ use ai_osd_core::hardware::{
 use ai_osd_core::intent::{IntentGate, IntentRequest, IntentVerb, TrustLevel};
 use ai_osd_core::protocol::{format_response_json, RpcMethod, DEFAULT_SOCKET_PATH};
 #[cfg(unix)]
-use std::io::{BufRead, Write};
+use std::io::{BufRead, BufReader, Write};
 
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
@@ -329,6 +329,43 @@ fn main() {
             }
         }
         "hud-watch" => {
+            #[cfg(unix)]
+            {
+                let socket_path = DEFAULT_SOCKET_PATH;
+                if std::path::Path::new(socket_path).exists() {
+                    match UnixStream::connect(socket_path) {
+                        Ok(mut stream) => {
+                            let req = format!("{{\"method\":\"{}\",\"priority\":2,\"params\":{{}}}}\n", RpcMethod::HudWatch.as_str());
+                            stream.write_all(req.as_bytes()).map_err(|e| {
+                                eprintln!("daemon error: {e}");
+                                std::process::exit(1);
+                            })?;
+                            let mut reader = std::io::BufReader::new(stream);
+                            let mut line = String::new();
+                            loop {
+                                line.clear();
+                                match reader.read_line(&mut line) {
+                                    Ok(0) => break, // EOF
+                                    Ok(_) => {
+                                        print!("{}", line);
+                                        std::io::stdout().flush().map_err(|e| {
+                                            eprintln!("daemon error: {e}");
+                                            std::process::exit(1);
+                                        })?;
+                                    }
+                                    Err(e) => {
+                                        eprintln!("daemon error: {e}");
+                                        std::process::exit(1);
+                                    }
+                                }
+                            }
+                            return;
+                        }
+                        Err(_) => {}
+                    }
+                }
+            }
+            // Fallback: single-shot via stdio
             let payload = call_daemon(RpcMethod::HudWatch.as_str(), "{}");
             match payload {
                 Ok(p) => println!("{}", p),

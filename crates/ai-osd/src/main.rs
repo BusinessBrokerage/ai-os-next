@@ -79,12 +79,61 @@ fn hud_state_cache() -> Arc<RwLock<HudStateSnapshot>> {
         .clone()
 }
 
+/// Compute a deterministic hash of all inputs that affect the HudState snapshot.
+/// Includes AC power, BlackboardState contents, active profile, and taint mask.
+fn compute_inputs_hash() -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let mut h = DefaultHasher::new();
+
+    // AC power state
+    read_ac_online().hash(&mut h);
+
+    // BlackboardState contents (sorted for deterministic ordering)
+    let mut blackboard = BlackboardState::new();
+    blackboard.insert_trusted("gaming_yield".into(), "idle".into());
+    blackboard.insert_trusted("active_profile".into(), "deep-architect".into());
+
+    let mut trusted_vals: Vec<&String> = blackboard.trusted_plan.values().collect();
+    trusted_vals.sort();
+    for v in &trusted_vals {
+        v.hash(&mut h);
+    }
+    let mut untrusted_vals: Vec<&String> = blackboard.untrusted_observations.values().collect();
+    untrusted_vals.sort();
+    for v in &untrusted_vals {
+        v.hash(&mut h);
+    }
+
+    // Active profile
+    let active_profile =
+        blackboard.get("active_profile").0.map_or("unknown".into(), |s| s.clone());
+    active_profile.hash(&mut h);
+
+    // Taint mask
+    let (_, taint) = blackboard.get("gaming_yield");
+    taint.0.hash(&mut h);
+
+    h.finish()
+}
+
+/// Force the cached HudState to be recomputed on the next call to
+/// [`recompute_hud_state_if_changed`], regardless of input hash.
+pub fn invalidate_hud_cache() {
+    if let Some(cache) = HUD_STATE_CACHE.get() {
+        let mut guard = cache.write().unwrap();
+        guard.last_inputs_hash = 0;
+    }
+}
+
 /// Recompute the HudState snapshot if inputs have changed.
 /// Returns the (possibly cached) snapshot.
-fn recompute_hud_state_if_changed(inputs_hash: u64) -> HudStateResponse {
+fn recompute_hud_state_if_changed() -> HudStateResponse {
     let cache = hud_state_cache();
     let mut guard = cache.write().unwrap();
-    if guard.last_inputs_hash == inputs_hash {
+    let current_hash = compute_inputs_hash();
+    if guard.last_inputs_hash == current_hash {
         return guard.state.clone();
     }
 
@@ -123,7 +172,8 @@ fn recompute_hud_state_if_changed(inputs_hash: u64) -> HudStateResponse {
         }
         (mask, details)
     };
-    let active_profile = blackboard.get("active_profile").0.map_or("unknown".into(), |s| s.clone());
+    let active_profile =
+        blackboard.get("active_profile").0.map_or("unknown".into(), |s| s.clone());
     let ac_online = read_ac_online();
 
     let seq = guard.state.seq + 1;
@@ -159,7 +209,7 @@ fn recompute_hud_state_if_changed(inputs_hash: u64) -> HudStateResponse {
     };
 
     guard.state = new_state.clone();
-    guard.last_inputs_hash = inputs_hash;
+    guard.last_inputs_hash = current_hash;
     new_state
 }
 
@@ -1323,21 +1373,8 @@ pub fn handle_rpc_line(line: &str, gate: &IntentGate) -> String {
             format_response_json(RpcMethod::SelectInferencePlan, true, &payload)
         }
         m if m == RpcMethod::HudState.as_str() => {
-            // Compute a simple hash from current inputs to detect changes.
-            let inputs_hash = {
-                let mut h: u64 = 0;
-                h = h.wrapping_mul(31).wrapping_add(read_ac_online() as u64);
-                h = h.wrapping_mul(31).wrapping_add(1); // active_profile is constant for now
-                h = h.wrapping_mul(31).wrapping_add(1); // gaming_yield is constant for now
-                h
-            };
-            let state = recompute_hud_state_if_changed(inputs_hash);
+            let state = recompute_hud_state_if_changed();
             format_response_json(RpcMethod::HudState, true, &state.to_json())
-        }
-        m if m == RpcMethod::HudWatch.as_str() => {
-            // NDJSON streaming: serve cached snapshot immediately, then heartbeat.
-            let state = recompute_hud_state_if_changed(0);
-            format_response_json(RpcMethod::HudWatch, true, &state.to_json())
         }
         _ => format_response_json(
             RpcMethod::GetStatus,
@@ -1361,6 +1398,52 @@ fn serve_stdio() -> std::io::Result<()> {
         stdout.flush()?;
     }
     Ok(())
+}
+
+/// Handle a `HudWatch` RPC stream: emit the initial state immediately, then
+/// hold the connection open and emit new NDJSON lines whenever `seq` advances,
+/// plus a heartbeat every 10 seconds. Returns when the client disconnects.
+#[cfg(unix)]
+fn handle_hud_watch(stream: &mut UnixStream, gate: &IntentGate) -> std::io::Result<()> {
+    use std::io::Write;
+
+    // Send initial cached state immediately.
+    let state = recompute_hud_state_if_changed();
+    let line = format_response_json(RpcMethod::HudWatch, true, &state.to_json());
+    writeln!(stream, "{line}")?;
+    stream.flush()?;
+
+    let mut last_seq = state.seq;
+    let mut last_heartbeat = Instant::now();
+
+    loop {
+        // Check whether `seq` has advanced (i.e., inputs changed and cache was recomputed).
+        {
+            let cache = hud_state_cache();
+            let guard = cache.read().unwrap();
+            if guard.state.seq != last_seq {
+                let line = format_response_json(RpcMethod::HudWatch, true, &guard.state.to_json());
+                if writeln!(stream, "{line}").is_err() {
+                    return Ok(()); // Client disconnected.
+                }
+                stream.flush()?;
+                last_seq = guard.state.seq;
+            }
+        }
+
+        // Periodic heartbeat so idle connections stay alive.
+        if last_heartbeat.elapsed() >= Duration::from_secs(10) {
+            let heartbeat = format!("{{\"type\":\"heartbeat\",\"seq\":{}}}", last_seq);
+            let line = format_response_json(RpcMethod::HudWatch, true, &heartbeat);
+            if writeln!(stream, "{line}").is_err() {
+                return Ok(()); // Client disconnected.
+            }
+            stream.flush()?;
+            last_heartbeat = Instant::now();
+        }
+
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 #[cfg(unix)]
@@ -1389,9 +1472,18 @@ fn serve_unix(socket_path: &str) -> std::io::Result<()> {
                     if line.trim().is_empty() {
                         continue;
                     }
-                    let resp = handle_rpc_line(&line, &gate);
-                    if writeln!(writer, "{resp}").is_err() || writer.flush().is_err() {
-                        break;
+                    // Route HudWatch to the streaming handler; everything else
+                    // goes through the normal request/response path.
+                    let method = extract_json_str(&line, "method").unwrap_or_default();
+                    if method == RpcMethod::HudWatch.as_str() {
+                        if handle_hud_watch(&mut writer, &gate).is_err() {
+                            break;
+                        }
+                    } else {
+                        let resp = handle_rpc_line(&line, &gate);
+                        if writeln!(writer, "{resp}").is_err() || writer.flush().is_err() {
+                            break;
+                        }
                     }
                 }
             }

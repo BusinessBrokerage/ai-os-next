@@ -5,8 +5,9 @@ import Quickshell.Wayland
 import Quickshell.Io
 
 // AI-OS v2.5 stateless Morphogenic A2UI HUD overlay (Intel iGPU, 0 MB dGPU VRAM).
-// Reads live state from `ai-ctl hud-state` via Quickshell.Io.Process, falling
-// back to idle ferrofluid defaults when ai-osd is restarting.
+// Primary feed: `ai-ctl hud-watch` via Quickshell.Io.Process + SplitParser for
+// event-driven NDJSON updates. Fallback: `ai-ctl hud-state` timer with
+// exponential backoff (2000ms -> 5000ms -> 15000ms).
 PanelWindow {
     id: root
 
@@ -30,10 +31,10 @@ PanelWindow {
     property ulong quboSolveTimeUs: 0
     property bool quboConverged: false
 
-    // Taint details (JSON string, parsed by shader)
+    // Taint details (JSON string)
     property string taintDetailsJson: "[]"
 
-    // Exponential backoff state
+    // Exponential backoff state for polling fallback
     property int retryInterval: 2000
     property int consecutiveFailures: 0
 
@@ -60,53 +61,28 @@ PanelWindow {
         height: Math.max(0, membraneCard.height - 8)
     }
 
-    // Poll ai-ctl hud-state for live daemon state (non-blocking, graceful fallback).
+    // ── Primary feed: `ai-ctl hud-watch` via SplitParser (NDJSON stream) ──
     Process {
-        id: hudStateProcess
+        id: hudWatchProcess
         program: "ai-ctl"
-        arguments: ["hud-state"]
+        arguments: ["hud-watch"]
         onFinished: {
-            if (exitCode === 0 && output) {
-                try {
-                    var state = JSON.parse(output);
-                    // Schema validation
-                    if (state.schemaVersion !== 1) {
-                        console.warn("HudState schemaVersion mismatch: " + state.schemaVersion + ", expected 1");
-                        root.handlePollFailure();
-                        return;
-                    }
-                    // Sequence validation: ignore stale/out-of-order payloads
-                    if (state.seq !== undefined && state.seq <= root.lastSeq) {
-                        console.debug("Stale HudState seq " + state.seq + " <= " + root.lastSeq + ", skipping");
-                        root.handlePollSuccess();
-                        return;
-                    }
-                    root.lastSeq = state.seq;
-                    root.gamingYieldActive = state.gamingYieldActive === true;
-                    root.taintMask = state.taintMask ?? 0;
-                    root.elapsedSeconds = state.elapsedSeconds ?? 0.0;
-                    root.activeProfile = state.activeProfile ?? "unknown";
-                    root.acOnline = state.acOnline !== false;
-                    root.a2uiSceneType = state.a2uiScene?.sceneType ?? "idle";
-                    root.a2uiSceneTransitionMs = state.a2uiScene?.transitionMs ?? 300;
-                    root.a2uiSceneData = state.a2uiScene?.sceneData ?? "{}";
-                    root.quboEnergy = state.quboMetrics?.energy ?? 0.0;
-                    root.quboIterations = state.quboMetrics?.iterations ?? 0;
-                    root.quboSolveTimeUs = state.quboMetrics?.solveTimeUs ?? 0;
-                    root.quboConverged = state.quboMetrics?.converged ?? false;
-                    root.taintDetailsJson = JSON.stringify(state.taintDetails ?? []);
-                    root.handlePollSuccess();
-                } catch (e) {
-                    console.warn("HudState JSON parse error: " + e);
-                    root.handlePollFailure();
-                }
-            } else {
-                root.handlePollFailure();
+            // Stream exited: fall back to polling hud-state timer.
+            console.debug("hud-watch stream exited (code=" + exitCode + "), falling back to polling");
+            root.handleWatchFailure();
+        }
+        onReadyReadStandardOutput: {
+            var data = hudWatchProcess.readAllStandardOutput();
+            var lines = data.split("\n");
+            for (var i = 0; i < lines.length; i++) {
+                var line = lines[i].trim();
+                if (line.length === 0) continue;
+                root.applyHudStateLine(line);
             }
         }
     }
 
-    // Poll every retryInterval ms; on first load, schedule immediately.
+    // ── Fallback timer: `ai-ctl hud-state` polling ──
     Timer {
         id: hudStateTimer
         interval: root.retryInterval
@@ -119,6 +95,66 @@ PanelWindow {
                 hudStateProcess.start();
             }
         }
+    }
+
+    Process {
+        id: hudStateProcess
+        program: "ai-ctl"
+        arguments: ["hud-state"]
+        onFinished: {
+            if (exitCode === 0 && output) {
+                root.applyHudStateLine(output.trim());
+            } else {
+                root.handlePollFailure();
+            }
+        }
+    }
+
+    function applyHudStateLine(line) {
+        try {
+            var state = JSON.parse(line);
+            // Schema validation
+            if (state.schemaVersion !== 1) {
+                console.warn("HudState schemaVersion mismatch: " + state.schemaVersion + ", expected 1");
+                root.handleWatchFailure();
+                return;
+            }
+            // Sequence validation: ignore stale/out-of-order payloads
+            if (state.seq !== undefined && state.seq <= root.lastSeq) {
+                console.debug("Stale HudState seq " + state.seq + " <= " + root.lastSeq + ", skipping");
+                root.handleWatchSuccess();
+                return;
+            }
+            root.lastSeq = state.seq;
+            root.gamingYieldActive = state.gamingYieldActive === true;
+            root.taintMask = state.taintMask ?? 0;
+            root.elapsedSeconds = state.elapsedSeconds ?? 0.0;
+            root.activeProfile = state.activeProfile ?? "unknown";
+            root.acOnline = state.acOnline !== false;
+            root.a2uiSceneType = state.a2uiScene?.sceneType ?? "idle";
+            root.a2uiSceneTransitionMs = state.a2uiScene?.transitionMs ?? 300;
+            root.a2uiSceneData = state.a2uiScene?.sceneData ?? "{}";
+            root.quboEnergy = state.quboMetrics?.energy ?? 0.0;
+            root.quboIterations = state.quboMetrics?.iterations ?? 0;
+            root.quboSolveTimeUs = state.quboMetrics?.solveTimeUs ?? 0;
+            root.quboConverged = state.quboMetrics?.converged ?? false;
+            root.taintDetailsJson = JSON.stringify(state.taintDetails ?? []);
+            root.handleWatchSuccess();
+        } catch (e) {
+            console.warn("HudState JSON parse error: " + e);
+            root.handlePollFailure();
+        }
+    }
+
+    function handleWatchSuccess() {
+        root.consecutiveFailures = 0;
+        root.retryInterval = 2000;
+        hudStateTimer.interval = 2000;
+    }
+
+    function handleWatchFailure() {
+        // Stream disconnected: fall back to polling with exponential backoff.
+        root.handlePollFailure();
     }
 
     function handlePollSuccess() {

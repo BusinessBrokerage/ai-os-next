@@ -90,7 +90,7 @@ jobs:
           RAW_NAME="ai-os-${{ steps.vars.outputs.tag }}.raw"
           XZ_NAME="${RAW_NAME}.xz"
           sudo chown -R "$(id -un):$(id -gn)" output
-        mv output/image/disk.raw "output/image/${RAW_NAME}"
+          mv output/image/disk.raw "output/image/${RAW_NAME}"
           xz -T0 -3 "output/image/${RAW_NAME}"
           (cd output/image && sha256sum "${XZ_NAME}" > "${XZ_NAME}.sha256")
           SIZE_BYTES="$(stat -c%s "output/image/${XZ_NAME}")"

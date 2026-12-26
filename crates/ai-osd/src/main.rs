@@ -1407,7 +1407,7 @@ fn serve_stdio() -> std::io::Result<()> {
 /// hold the connection open and emit new NDJSON lines whenever `seq` advances,
 /// plus a heartbeat every 10 seconds. Returns when the client disconnects.
 #[cfg(unix)]
-fn handle_hud_watch(stream: &mut UnixStream, gate: &IntentGate) -> std::io::Result<()> {
+fn handle_hud_watch(stream: &mut UnixStream, _gate: &IntentGate) -> std::io::Result<()> {
     use std::io::Write;
 
     // Send initial cached state immediately.

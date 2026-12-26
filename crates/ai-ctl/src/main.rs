@@ -336,10 +336,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     match UnixStream::connect(socket_path) {
                         Ok(mut stream) => {
                             let req = format!("{{\"method\":\"{}\",\"priority\":2,\"params\":{{}}}}\n", RpcMethod::HudWatch.as_str());
-                            stream.write_all(req.as_bytes()).map_err(|e| {
-                                eprintln!("daemon error: {e}");
-                                std::process::exit(1);
-                            })?;
+                            stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
                             let mut reader = std::io::BufReader::new(stream);
                             let mut line = String::new();
                             loop {

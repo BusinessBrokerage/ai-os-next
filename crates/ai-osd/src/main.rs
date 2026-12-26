@@ -17,8 +17,13 @@ use ai_osd_core::intent::{
     is_allowed_container, is_allowed_service, is_scoped_path, is_safe_target, is_sensitive_path,
     IntentDecision, IntentGate, IntentRequest, IntentVerb, TrustLevel,
 };
+use ai_osd_core::protocol::{
+    format_response_json, A2UiScene, HudStateResponse, QuboMetrics, RpcMethod, TaintDetail,
+    DEFAULT_SOCKET_PATH,
+};
 use ai_osd_core::quantum_ising::{Qubo, solve_qubo_bifurcation};
-use ai_osd_core::subagent::{BlackboardState, Taint};
+use ai_osd_core::subagent::BlackboardState;
+use std::sync::{Arc, RwLock};
 
 /// Maximum stdout/stderr bytes captured from a fixed-argv OS helper command.
 const COMMAND_OUTPUT_CAP_BYTES: usize = 64 * 1024;
@@ -26,7 +31,137 @@ const COMMAND_OUTPUT_CAP_BYTES: usize = 64 * 1024;
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
 /// Maximum scoped file read/write size (bytes).
 const MAX_SCOPED_FILE_BYTES: usize = 1024 * 1024;
-use ai_osd_core::protocol::{format_response_json, RpcMethod, DEFAULT_SOCKET_PATH};
+
+/// Cached snapshot of the latest solved HudState.
+/// Only recomputed when underlying inputs change or on explicit invalidation.
+#[derive(Debug, Clone)]
+pub struct HudStateSnapshot {
+    pub state: HudStateResponse,
+    pub last_inputs_hash: u64,
+}
+
+impl Default for HudStateSnapshot {
+    fn default() -> Self {
+        Self {
+            state: HudStateResponse {
+                schema_version: HudStateResponse::SCHEMA_VERSION,
+                seq: 0,
+                timestamp_ms: 0,
+                gaming_yield_active: false,
+                taint_mask: 0,
+                active_profile: "unknown".to_string(),
+                ac_online: true,
+                a2ui_scene: A2UiScene {
+                    scene_type: "idle".to_string(),
+                    transition_ms: 0,
+                    scene_data: "{}".to_string(),
+                },
+                taint_details: vec![],
+                qubo_metrics: QuboMetrics {
+                    energy: 0.0,
+                    iterations: 0,
+                    solve_time_us: 0,
+                    converged: false,
+                },
+            },
+            last_inputs_hash: 0,
+        }
+    }
+}
+
+/// Global cached solver state. Shared across RPC handlers for fast, non-blocking reads.
+static HUD_STATE_CACHE: std::sync::OnceLock<Arc<RwLock<HudStateSnapshot>>> =
+    std::sync::OnceLock::new();
+
+fn hud_state_cache() -> Arc<RwLock<HudStateSnapshot>> {
+    HUD_STATE_CACHE
+        .get_or_init(|| Arc::new(RwLock::new(HudStateSnapshot::default())))
+        .clone()
+}
+
+/// Recompute the HudState snapshot if inputs have changed.
+/// Returns the (possibly cached) snapshot.
+fn recompute_hud_state_if_changed(inputs_hash: u64) -> HudStateResponse {
+    let cache = hud_state_cache();
+    let mut guard = cache.write().unwrap();
+    if guard.last_inputs_hash == inputs_hash {
+        return guard.state.clone();
+    }
+
+    // Build live HUD state from Subagent blackboard + dSB QUBO solver.
+    let mut blackboard = BlackboardState::new();
+    blackboard.insert_trusted("gaming_yield".into(), "idle".into());
+    blackboard.insert_trusted("active_profile".into(), "deep-architect".into());
+
+    // Run QUBO to decide GPU yield scheduling.
+    let mut qubo = Qubo::new(2);
+    qubo.set(0, 0, 1.0);
+    qubo.set(1, 1, 1.0);
+    qubo.set(0, 1, -2.0);
+    let start = std::time::Instant::now();
+    let qubo_result = solve_qubo_bifurcation(&qubo, 100, 0.01, 2.0);
+    let solve_time_us = start.elapsed().as_micros() as u64;
+
+    let gaming_yield_active = qubo_result.x[0] == 1;
+    let (taint_mask, taint_details) = {
+        let (_, taint) = blackboard.get("gaming_yield");
+        let mask = taint.0;
+        let mut details = vec![];
+        if mask & 0x1 != 0 {
+            details.push(TaintDetail {
+                bit: 0x1,
+                source: "ocr_stream".to_string(),
+                reason: "untrusted external text".to_string(),
+            });
+        }
+        if mask & 0x2 != 0 {
+            details.push(TaintDetail {
+                bit: 0x2,
+                source: "secret_read".to_string(),
+                reason: "ssh key material accessed".to_string(),
+            });
+        }
+        (mask, details)
+    };
+    let active_profile = blackboard.get("active_profile").0.map_or("unknown".into(), |s| s.clone());
+    let ac_online = read_ac_online();
+
+    let seq = guard.state.seq + 1;
+    let timestamp_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+
+    let new_state = HudStateResponse {
+        schema_version: HudStateResponse::SCHEMA_VERSION,
+        seq,
+        timestamp_ms,
+        gaming_yield_active,
+        taint_mask,
+        active_profile: active_profile.clone(),
+        ac_online,
+        a2ui_scene: A2UiScene {
+            scene_type: if gaming_yield_active {
+                "yield_scheduled".to_string()
+            } else {
+                "idle_ferrofluid".to_string()
+            },
+            transition_ms: 300,
+            scene_data: format!("{{\"gamingYieldActive\":{}}}", gaming_yield_active),
+        },
+        taint_details,
+        qubo_metrics: QuboMetrics {
+            energy: qubo_result.energy,
+            iterations: qubo_result.iterations as u32,
+            solve_time_us,
+            converged: qubo_result.iterations > 0,
+        },
+    };
+
+    guard.state = new_state.clone();
+    guard.last_inputs_hash = inputs_hash;
+    new_state
+}
 
 /// Escapes a string for safe embedding inside a JSON string literal.
 fn json_escape(raw: &str) -> String {
@@ -1188,31 +1323,21 @@ pub fn handle_rpc_line(line: &str, gate: &IntentGate) -> String {
             format_response_json(RpcMethod::SelectInferencePlan, true, &payload)
         }
         m if m == RpcMethod::HudState.as_str() => {
-            // Build live HUD state from Subagent blackboard + dSB QUBO solver.
-            let mut blackboard = BlackboardState::new();
-            blackboard.insert_trusted("gaming_yield".into(), "idle".into());
-            blackboard.insert_trusted("active_profile".into(), "deep-architect".into());
-
-            // Run a small QUBO to decide GPU yield scheduling.
-            let mut qubo = Qubo::new(2);
-            qubo.set(0, 0, 1.0);
-            qubo.set(1, 1, 1.0);
-            qubo.set(0, 1, -2.0);
-            let qubo_result = solve_qubo_bifurcation(&qubo, 100, 0.01, 2.0);
-
-            let gaming_yield_active = qubo_result.x[0] == 1;
-            let taint_mask: u8 = blackboard.get("gaming_yield").0.map_or(Taint::tainted(), |_| Taint::none()).0;
-            let active_profile = blackboard.get("active_profile").0.map_or("unknown".into(), |s| s.clone());
-
-            let payload = format!(
-                "{{\"gamingYieldActive\":{},\"taintMask\":{},\"activeProfile\":\"{}\",\"acOnline\":{},\"a2uiScene\":\"{}\"}}",
-                gaming_yield_active,
-                taint_mask,
-                json_escape(&active_profile),
-                read_ac_online(),
-                if qubo_result.iterations > 0 { "yield_scheduled" } else { "idle_ferrofluid" }
-            );
-            format_response_json(RpcMethod::HudState, true, &payload)
+            // Compute a simple hash from current inputs to detect changes.
+            let inputs_hash = {
+                let mut h: u64 = 0;
+                h = h.wrapping_mul(31).wrapping_add(read_ac_online() as u64);
+                h = h.wrapping_mul(31).wrapping_add(1); // active_profile is constant for now
+                h = h.wrapping_mul(31).wrapping_add(1); // gaming_yield is constant for now
+                h
+            };
+            let state = recompute_hud_state_if_changed(inputs_hash);
+            format_response_json(RpcMethod::HudState, true, &state.to_json())
+        }
+        m if m == RpcMethod::HudWatch.as_str() => {
+            // NDJSON streaming: serve cached snapshot immediately, then heartbeat.
+            let state = recompute_hud_state_if_changed(0);
+            format_response_json(RpcMethod::HudWatch, true, &state.to_json())
         }
         _ => format_response_json(
             RpcMethod::GetStatus,

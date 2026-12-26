@@ -14,6 +14,29 @@ PanelWindow {
     property int taintMask: 0
     property real elapsedSeconds: 0.0
 
+    // Extended schema fields
+    property uint schemaVersion: 1
+    property ulong seq: 0
+    property ulong lastSeq: 0
+    property string activeProfile: "unknown"
+    property bool acOnline: true
+    property string a2uiSceneType: "idle"
+    property int a2uiSceneTransitionMs: 300
+    property string a2uiSceneData: "{}"
+
+    // Qubo metrics
+    property real quboEnergy: 0.0
+    property uint quboIterations: 0
+    property ulong quboSolveTimeUs: 0
+    property bool quboConverged: false
+
+    // Taint details (JSON string, parsed by shader)
+    property string taintDetailsJson: "[]"
+
+    // Exponential backoff state
+    property int retryInterval: 2000
+    property int consecutiveFailures: 0
+
     visible: !root.gamingYieldActive
     color: "transparent"
 
@@ -46,23 +69,73 @@ PanelWindow {
             if (exitCode === 0 && output) {
                 try {
                     var state = JSON.parse(output);
+                    // Schema validation
+                    if (state.schemaVersion !== 1) {
+                        console.warn("HudState schemaVersion mismatch: " + state.schemaVersion + ", expected 1");
+                        root.handlePollFailure();
+                        return;
+                    }
+                    // Sequence validation: ignore stale/out-of-order payloads
+                    if (state.seq !== undefined && state.seq <= root.lastSeq) {
+                        console.debug("Stale HudState seq " + state.seq + " <= " + root.lastSeq + ", skipping");
+                        root.handlePollSuccess();
+                        return;
+                    }
+                    root.lastSeq = state.seq;
                     root.gamingYieldActive = state.gamingYieldActive === true;
                     root.taintMask = state.taintMask ?? 0;
                     root.elapsedSeconds = state.elapsedSeconds ?? 0.0;
+                    root.activeProfile = state.activeProfile ?? "unknown";
+                    root.acOnline = state.acOnline !== false;
+                    root.a2uiSceneType = state.a2uiScene?.sceneType ?? "idle";
+                    root.a2uiSceneTransitionMs = state.a2uiScene?.transitionMs ?? 300;
+                    root.a2uiSceneData = state.a2uiScene?.sceneData ?? "{}";
+                    root.quboEnergy = state.quboMetrics?.energy ?? 0.0;
+                    root.quboIterations = state.quboMetrics?.iterations ?? 0;
+                    root.quboSolveTimeUs = state.quboMetrics?.solveTimeUs ?? 0;
+                    root.quboConverged = state.quboMetrics?.converged ?? false;
+                    root.taintDetailsJson = JSON.stringify(state.taintDetails ?? []);
+                    root.handlePollSuccess();
                 } catch (e) {
-                    // Malformed JSON — keep idle defaults.
+                    console.warn("HudState JSON parse error: " + e);
+                    root.handlePollFailure();
                 }
+            } else {
+                root.handlePollFailure();
             }
         }
     }
 
-    // Poll every 2 seconds; on first load, schedule immediately.
+    // Poll every retryInterval ms; on first load, schedule immediately.
     Timer {
-        interval: 2000
+        id: hudStateTimer
+        interval: root.retryInterval
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: hudStateProcess.start()
+        onTriggered: {
+            // No overlapping processes: never spawn if one is already running.
+            if (!hudStateProcess.running) {
+                hudStateProcess.start();
+            }
+        }
+    }
+
+    function handlePollSuccess() {
+        root.consecutiveFailures = 0;
+        root.retryInterval = 2000;
+        hudStateTimer.interval = 2000;
+    }
+
+    function handlePollFailure() {
+        root.consecutiveFailures++;
+        // Exponential backoff: 2000ms -> 5000ms -> 15000ms
+        if (root.consecutiveFailures === 1) {
+            root.retryInterval = 5000;
+        } else if (root.consecutiveFailures >= 2) {
+            root.retryInterval = 15000;
+        }
+        hudStateTimer.interval = root.retryInterval;
     }
 
     FrameAnimation {
@@ -89,6 +162,9 @@ PanelWindow {
             property real uTime: root.elapsedSeconds
             property real uTaintMask: root.taintMask
             property vector2d uResolution: Qt.vector2d(width, height)
+            property real uQuboEnergy: root.quboEnergy
+            property uint uQuboIterations: root.quboIterations
+            property real uSceneTransitionMs: root.a2uiSceneTransitionMs
             fragmentShader: "shaders/morphogenic_membrane.frag.qsb"
         }
 

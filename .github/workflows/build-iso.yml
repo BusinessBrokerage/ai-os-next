@@ -11,7 +11,7 @@ on:
       artifact_type:
         description: "bootc-image-builder target type (iso or raw)"
         required: false
-        default: "iso"
+        default: "raw"
         type: choice
         options:
           - iso

@@ -8,6 +8,14 @@ on:
         required: false
         default: "canary"
         type: string
+      artifact_type:
+        description: "bootc-image-builder target type (iso or raw)"
+        required: false
+        default: "iso"
+        type: choice
+        options:
+          - iso
+          - raw
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.image_tag || 'canary' }}
@@ -55,12 +63,19 @@ jobs:
 
       - name: Build direct-boot USB disk image with bootc-image-builder
         run: |
+          ARTIFACT_TYPE="${{ inputs.artifact_type }}"
           mkdir -p output
           cat > bib-containers.conf <<'EOF'
           [engine]
           cgroup_manager = "cgroupfs"
           [containers]
           cgroups = "disabled"
+          EOF
+          cat > /tmp/bib-config.toml <<'EOF'
+          [[customizations.user]]
+          name = "ai-os"
+          password = "ai-os"
+          groups = ["wheel"]
           EOF
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo apt-get update -qq && sudo apt-get install -y -qq apparmor-utils >/dev/null 2>&1 || true
@@ -77,26 +92,42 @@ jobs:
             --security-opt label=disable \
             -v "${PWD}/output:/output" \
             -v "${PWD}/bib-containers.conf:/etc/containers/containers.conf:ro" \
+            -v /tmp/bib-config.toml:/config.toml:ro \
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             quay.io/centos-bootc/bootc-image-builder:latest \
-            --type raw \
+            --config /config.toml \
+            --type "${ARTIFACT_TYPE}" \
             --rootfs btrfs \
             "${{ steps.vars.outputs.image }}"
           ls -lh output/image/
 
-      - name: Compress raw image (.raw.xz) and write SHA256 checksum
+      - name: Compress artifact and write SHA256 checksum
         id: pkg
         run: |
-          RAW_NAME="ai-os-${{ steps.vars.outputs.tag }}.raw"
-          XZ_NAME="${RAW_NAME}.xz"
+          ARTIFACT_TYPE="${{ inputs.artifact_type }}"
+          TAG="${{ steps.vars.outputs.tag }}"
           sudo chown -R "$(id -un):$(id -gn)" output
-          mv output/image/disk.raw "output/image/${RAW_NAME}"
-          xz -T0 -3 "output/image/${RAW_NAME}"
-          (cd output/image && sha256sum "${XZ_NAME}" > "${XZ_NAME}.sha256")
-          SIZE_BYTES="$(stat -c%s "output/image/${XZ_NAME}")"
-          echo "img_name=${XZ_NAME}" >> "$GITHUB_OUTPUT"
-          echo "size_bytes=${SIZE_BYTES}" >> "$GITHUB_OUTPUT"
-          ls -lh "output/image/${XZ_NAME}" "output/image/${XZ_NAME}.sha256"
+          if [[ "${ARTIFACT_TYPE}" == "iso" ]]; then
+            IMG_NAME="ai-os-${TAG}.iso"
+            mv output/bootiso/install.iso "output/image/${IMG_NAME}"
+            XZ_NAME="${IMG_NAME}.xz"
+            xz -T0 -3 "output/image/${IMG_NAME}"
+            (cd output/image && sha256sum "${XZ_NAME}" > "${XZ_NAME}.sha256")
+            SIZE_BYTES="$(stat -c%s "output/image/${XZ_NAME}")"
+            echo "img_name=${XZ_NAME}" >> "$GITHUB_OUTPUT"
+            echo "size_bytes=${SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+            ls -lh "output/image/${XZ_NAME}" "output/image/${XZ_NAME}.sha256"
+          else
+            RAW_NAME="ai-os-${TAG}.raw"
+            XZ_NAME="${RAW_NAME}.xz"
+            mv output/image/disk.raw "output/image/${RAW_NAME}"
+            xz -T0 -3 "output/image/${RAW_NAME}"
+            (cd output/image && sha256sum "${XZ_NAME}" > "${XZ_NAME}.sha256")
+            SIZE_BYTES="$(stat -c%s "output/image/${XZ_NAME}")"
+            echo "img_name=${XZ_NAME}" >> "$GITHUB_OUTPUT"
+            echo "size_bytes=${SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+            ls -lh "output/image/${XZ_NAME}" "output/image/${XZ_NAME}.sha256"
+          fi
 
       - name: Upload USB image as GitHub Actions artifact
         uses: actions/upload-artifact@v5

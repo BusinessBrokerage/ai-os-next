@@ -26,15 +26,3 @@ RestrictAddressFamilies=AF_UNIX AF_INET
 
 [Install]
 WantedBy=multi-user.target
-MemoryHigh=256M
-MemoryMax=512M
-# Strict systemd hardening (outer sandbox layer; see ADR-003).
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=read-only
-PrivateTmp=yes
-ReadWritePaths=/var/lib/ai-os /run/ai-os
-RestrictAddressFamilies=AF_UNIX AF_INET
-
-[Install]
-WantedBy=multi-user.target

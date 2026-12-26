@@ -5,6 +5,6 @@ table inet ai_os_airgap {
     chain ai_worker_egress {
         type filter hook output priority 0; policy accept;
         oifname "lo" accept
-        socket cgroupv2 level 1 "ai-core.slice" counter drop
+        socket cgroupv2 level 2 "ai.slice/ai-core.slice" counter drop
     }
 }

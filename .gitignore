@@ -43,3 +43,4 @@ REVIEW_FINDINGS.md
 studio/node_modules/
 studio/.data/
 studio/.env
+studio/.studio-bridge-state.json
